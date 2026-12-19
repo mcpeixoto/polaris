@@ -22,15 +22,23 @@
  * this form, and it does so with `aria-disabled` so the button keeps focus.
  */
 
-import { useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 
 import { Button, Input } from '~/components';
 import { ApiError, auth } from '~/sync/api';
 import { AuthError, AuthFieldPair, AuthForm, AuthLayout, authSubmitClass } from './AuthLayout';
 
 export interface CreateWorkspaceProps {
-  /** Called once the workspace exists. The boot sequence opens it. */
-  onCreated: () => void;
+  /**
+   * Called once the workspace exists, with its id. On first run the boot sequence opens it;
+   * from inside the app the caller switches to it, which needs to know which one it was.
+   */
+  onCreated: (workspaceId?: string) => void;
+  /**
+   * The way back, for somebody who already has a workspace and opened this from its menu.
+   * Absent on first run, where there is nowhere to go back to.
+   */
+  footer?: ReactNode;
 }
 
 /** The server's rule, restated so the hint is not a guess: 2–48 lowercase, digits, hyphens. */
@@ -39,7 +47,7 @@ const URL_KEY_MAX = 48;
 /** The server's rule for a team key: 1–8, starts with a letter, uppercase letters and digits. */
 const TEAM_KEY_MAX = 8;
 
-export function CreateWorkspace({ onCreated }: CreateWorkspaceProps) {
+export function CreateWorkspace({ onCreated, footer }: CreateWorkspaceProps) {
   const [name, setName] = useState('');
   const [urlKey, setUrlKey] = useState<string | null>(null);
   const [userName, setUserName] = useState('');
@@ -118,7 +126,7 @@ export function CreateWorkspace({ onCreated }: CreateWorkspaceProps) {
     setBusy(true);
     setError(null);
     try {
-      await auth.createWorkspace({
+      const created = await auth.createWorkspace({
         name: name.trim(),
         urlKey: effectiveUrlKey,
         userName: userName.trim(),
@@ -128,7 +136,7 @@ export function CreateWorkspace({ onCreated }: CreateWorkspaceProps) {
         firstTeamName: effectiveTeamName.trim(),
         firstTeamKey: effectiveTeamKey,
       });
-      onCreated();
+      onCreated(created.Workspace.id);
     } catch (failure) {
       setBusy(false);
       // The address is the field most likely to be refused, and "the address acme is already
@@ -152,6 +160,7 @@ export function CreateWorkspace({ onCreated }: CreateWorkspaceProps) {
     <AuthLayout
       title="Create a workspace"
       subtitle="A workspace holds your teams, their issues and everybody working on them."
+      footer={footer}
     >
       <AuthForm onSubmit={(event) => void onSubmit(event)}>
         <AuthError message={error} />
