@@ -103,6 +103,10 @@ public final class AppModel {
     /// in-memory one, and so the fixture app does not write to the host's disk.
     private let cache: (any IssueCache)?
 
+    /// Where the last-opened workspace is remembered. Injected so a test can use a throwaway
+    /// suite instead of the host's standard defaults.
+    private let preferences: UserDefaults
+
     /// - Parameter socketConnector: How the sync socket is opened. Nil means it never is —
     ///   the fixture app passes nil, because `FixturePolarisClient.syncSocketURL()` is a real
     ///   localhost address and a UI test that dials it is a UI test that depends on what else
@@ -115,12 +119,14 @@ public final class AppModel {
         cache: (any IssueCache)? = nil,
         socketConnector: (any SyncConnecting)? = URLSessionSyncConnector(),
         pollInterval: Duration = .seconds(30),
-        onUsage: (@Sendable (Metrics.Counter) -> Void)? = nil
+        onUsage: (@Sendable (Metrics.Counter) -> Void)? = nil,
+        preferences: UserDefaults = .standard
     ) {
         let client = api ?? LivePolarisClient(environment: environment, onUsage: onUsage)
         self.environment = environment
         self.api = client
         self.cache = cache
+        self.preferences = preferences
         self.issues = IssuesStore(api: client, cache: cache)
         self.workspaceData = WorkspaceDataStore(api: client)
         self.inbox = InboxStore(api: client)
@@ -392,6 +398,7 @@ public final class AppModel {
         do {
             let viewer = try await api.viewer()
             phase = .ready(viewer)
+            WorkspacePreference.save(viewer.workspace.id, defaults: preferences)
             await workspaceData.load()
             await issues.load()
             await inbox.load()
@@ -451,7 +458,7 @@ public final class AppModel {
             return inbox.unreadCount
         }
         guard let session = try? await api.restoreSession(),
-              let workspace = session.workspaces.first
+              let workspace = WorkspacePreference.pick(from: session.workspaces, defaults: preferences)
         else { return nil }
         await api.useWorkspace(id: workspace.id)
         return try? await api.unreadNotificationCount()
@@ -468,13 +475,15 @@ public final class AppModel {
     }
 
     private func finishSignIn(_ session: Session) async {
-        guard let first = session.workspaces.first else {
+        // The workspace opened last, not always the first: someone who lives in their second
+        // workspace should not switch back to it on every launch.
+        guard let workspace = WorkspacePreference.pick(from: session.workspaces, defaults: preferences) else {
             // Registered, but in no workspace yet. The create screen is the next step, not an
             // error.
             phase = .needsWorkspace
             return
         }
-        await api.useWorkspace(id: first.id)
+        await api.useWorkspace(id: workspace.id)
         await loadViewer()
     }
 
@@ -483,6 +492,7 @@ public final class AppModel {
             let viewer = try await api.viewer()
             await api.useWorkspace(id: viewer.workspace.id)
             phase = .ready(viewer)
+            WorkspacePreference.save(viewer.workspace.id, defaults: preferences)
             // Last week's list, on screen before the first request goes out. A cold launch
             // with no network was an error screen; now it is what the reader saw last, and
             // the request that follows replaces it.
