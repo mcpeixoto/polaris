@@ -285,6 +285,26 @@ func (h *authHandlers) workspaces(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"workspaces": list})
 }
 
+// resolveIdentifier finds which of the caller's workspaces an issue identifier or team key
+// belongs to. Addresses carry no workspace, so the client asks this when a link names
+// something the current workspace does not have, and offers to switch.
+//
+// Account-scoped like /auth/workspaces rather than a GraphQL field: a GraphQL request runs
+// as a principal inside one workspace, and this question is about all of them.
+func (h *authHandlers) resolveIdentifier(w http.ResponseWriter, r *http.Request) {
+	accountID, ok := AccountFrom(r.Context())
+	if !ok {
+		writeError(w, r, platform.Unauthorized(""))
+		return
+	}
+	hits, err := h.svc.ResolveIdentifierAcrossWorkspaces(r.Context(), accountID, r.URL.Query().Get("identifier"))
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"hits": hits})
+}
+
 // completeLogin sets the refresh cookie and returns an access token plus the account's
 // workspaces, so the client can route straight into one without a second round trip.
 func (h *authHandlers) completeLogin(w http.ResponseWriter, r *http.Request, accountID uuid.UUID, session domain.Session) {

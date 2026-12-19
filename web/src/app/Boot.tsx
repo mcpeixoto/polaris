@@ -176,7 +176,7 @@ export function Boot({ renderSignedOut, renderNoWorkspace, children }: BootProps
 
       // A caller that knows where the user is going wins over what this browser last had
       // open, and falls back to it when the workspace is not one they are in.
-      const wanted = preferred ?? readLastWorkspace();
+      const wanted = preferred ?? workspaceNamedByAddress(workspaces) ?? readLastWorkspace();
       const chosen = workspaces.find((w) => w.id === wanted) ?? workspaces[0];
       if (!chosen) {
         setPhase({ kind: 'choosing', workspaces });
@@ -407,6 +407,23 @@ function Land({ to, onLanded }: { to: string; onLanded: () => void }) {
     onLanded();
   }, [navigate, to, onLanded]);
   return null;
+}
+
+/**
+ * The workspace a link names with `?workspace=<url key>`, if the account is in it.
+ *
+ * Addresses carry no workspace, so a link meant for a particular one can say which. It is
+ * read on the way in only — a fresh load or a sign-in — and beats what this browser last had
+ * open, because the person following the link asked for somewhere specific. A key the
+ * account is not a member of is ignored rather than refused: the link still opens.
+ */
+export function workspaceNamedByAddress(
+  workspaces: readonly Pick<Workspace, 'id' | 'urlKey'>[],
+  search: string = typeof location === 'undefined' ? '' : location.search,
+): string | undefined {
+  const named = new URLSearchParams(search).get('workspace');
+  if (named === null || named === '') return undefined;
+  return workspaces.find((w) => w.urlKey === named || w.id === named)?.id;
 }
 
 export function restoringMessage(

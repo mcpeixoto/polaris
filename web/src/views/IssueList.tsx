@@ -203,6 +203,7 @@ import {
   type Store,
   type UUID,
 } from '~/store';
+import { ElsewhereActions, elsewhereSentence, useElsewhere } from '~/app/Elsewhere';
 import styles from './IssueList.module.css';
 import { nestFamilies, reorderPlan, type NestedRow } from './nestFamilies';
 
@@ -2442,7 +2443,20 @@ export function IssueList({
     [groups, engine, viewerId],
   );
 
+  const elsewhere = useElsewhere(teamKey, scope.heading === null && source.kind === 'team');
+
   if (scope.heading === null) {
+    if (elsewhere.length > 0) {
+      return (
+        <div className={styles.screen}>
+          <EmptyState
+            title="In another workspace"
+            description={elsewhereSentence(teamKey, elsewhere)}
+            action={<ElsewhereActions hits={elsewhere} />}
+          />
+        </div>
+      );
+    }
     /*
      * Two sources can fail to resolve, and they are not the same miss.
      *

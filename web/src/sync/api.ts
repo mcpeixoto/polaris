@@ -555,6 +555,19 @@ export const auth = {
     return body.workspaces;
   },
 
+  /**
+   * Which of the account's workspaces an issue identifier (`ENG-12`) or team key names
+   * something visible in. Addresses carry no workspace, so a link opened in the wrong one
+   * asks this before saying "No such issue".
+   */
+  async resolveIdentifier(identifier: string): Promise<IdentifierHit[]> {
+    const body = await request<{ hits: IdentifierHit[] }>(
+      `/auth/resolve?identifier=${encodeURIComponent(identifier)}`,
+      { method: 'GET' },
+    );
+    return body.hits;
+  },
+
   async createWorkspace(input: CreateWorkspaceInput) {
     return post<CreateWorkspaceResult>('/auth/workspaces', input);
   },
@@ -657,6 +670,13 @@ export interface CreateWorkspaceInput {
   userTimezone?: string;
   firstTeamKey?: string;
   firstTeamName?: string;
+}
+
+export interface IdentifierHit {
+  workspaceId: string;
+  workspaceName: string;
+  urlKey: string;
+  kind: 'issue' | 'team';
 }
 
 export interface CreateWorkspaceResult {
