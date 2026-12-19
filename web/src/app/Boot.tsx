@@ -16,6 +16,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { useNavigate } from 'react-router';
 
 import {
   auth,
@@ -96,7 +97,12 @@ const LAST_WORKSPACE_RECORD_KEY = 'polaris.workspace.record';
 export interface WorkspaceSessionValue {
   readonly workspaces: readonly Workspace[];
   readonly currentId: string;
-  switchTo(id: string): Promise<void>;
+  /**
+   * Opens another workspace. `path` is where to land once it is open — `/` unless the caller
+   * knows the address it wants, because the address the previous workspace was showing
+   * (`/team/ENG`, an issue) almost never exists in the next one.
+   */
+  switchTo(id: string, options?: { path?: string }): Promise<void>;
 }
 
 const WorkspaceSessionContext = createContext<WorkspaceSessionValue | null>(null);
@@ -113,6 +119,8 @@ export function Boot({ renderSignedOut, renderNoWorkspace, children }: BootProps
   const [phase, setPhase] = useState<Phase>({ kind: 'restoring', reason: 'session' });
   const [status, setStatus] = useState<EngineStatus>({ phase: 'idle' });
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
+  /** Where a switch should land once the new workspace's shell is mounted. */
+  const [landing, setLanding] = useState<string | null>(null);
 
   // Guards against a double-invoked effect in React's development strict mode starting
   // two engines against the same IndexedDB, which deadlocks on the first write.
@@ -266,7 +274,7 @@ export function Boot({ renderSignedOut, renderNoWorkspace, children }: BootProps
   );
 
   const switchTo = useCallback(
-    async (id: string) => {
+    async (id: string, options?: { path?: string }) => {
       let list: Workspace[];
       try {
         list = await auth.listWorkspaces();
@@ -285,6 +293,7 @@ export function Boot({ renderSignedOut, renderNoWorkspace, children }: BootProps
       engineRef.current = null;
       startingRef.current = false;
       setPhase({ kind: 'restoring', reason: 'switch', workspaceName: chosen.name });
+      setLanding(options?.path ?? '/');
       await open(chosen);
     },
     [open],
@@ -364,6 +373,7 @@ export function Boot({ renderSignedOut, renderNoWorkspace, children }: BootProps
             }}
           >
             {children}
+            {landing !== null && <Land to={landing} onLanded={() => setLanding(null)} />}
           </WorkspaceSessionContext.Provider>
         </EngineProvider>
       );
@@ -382,6 +392,23 @@ export function Boot({ renderSignedOut, renderNoWorkspace, children }: BootProps
  * Exported for its test: the interesting behaviour is a table of four cases, and driving it
  * through the whole boot sequence would test the mocks rather than the copy.
  */
+/**
+ * Moves the router once a switched-to workspace is running.
+ *
+ * A component rather than a `useNavigate` in `Boot` itself, because Boot is also rendered
+ * outside a router — by its own tests, and before anything has been switched — and only a
+ * switch needs to navigate. Replaced rather than pushed: Back into the previous workspace's
+ * address would land in this workspace, where it does not exist.
+ */
+function Land({ to, onLanded }: { to: string; onLanded: () => void }) {
+  const navigate = useNavigate();
+  useEffect(() => {
+    void navigate(to, { replace: true });
+    onLanded();
+  }, [navigate, to, onLanded]);
+  return null;
+}
+
 export function restoringMessage(
   phase: { reason: 'session' | 'switch'; workspaceName?: string },
   status: EngineStatus,

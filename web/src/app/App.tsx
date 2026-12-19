@@ -7,7 +7,15 @@
  */
 
 import { lazy, Suspense, useEffect, type ReactNode } from 'react';
-import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router';
+import {
+  BrowserRouter,
+  Link,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+} from 'react-router';
 
 import { Button, EmptyState } from '~/components';
 import { useDocumentTitle } from '~/hooks/useDocumentTitle';
@@ -35,7 +43,7 @@ import { getPrefs } from '~/features/prefs/prefs';
 import { ToastHost } from '~/features/toast/ToastHost';
 import { useQuery } from './context';
 import { AppShell } from './AppShell';
-import { Boot, rememberWorkspace } from './Boot';
+import { Boot, rememberWorkspace, useWorkspaceSession } from './Boot';
 import { ErrorBoundary } from './ErrorBoundary';
 import { RouteFallback, fallbackVariantFor } from './RouteFallback';
 import { KeymapProvider } from './keymap';
@@ -394,6 +402,9 @@ export function SignedInShell() {
   // already works in. Without this the link falls through to the catch-all below and lands
   // them silently back on their own issue list, invitation unspent and nothing said.
   if (pathname.startsWith('/invite/')) return <AcceptInviteHere />;
+  // Outside the shell for the reason the invitation is: the sidebar would belong to the
+  // workspace being left, and this page is about making the next one.
+  if (pathname === '/workspaces/new') return <CreateWorkspaceHere />;
 
   return (
     <AppShell
@@ -883,6 +894,35 @@ function AcceptInviteAndEnter({ onJoined }: { onJoined: (workspaceId?: string) =
  * Remembering the new workspace first is what makes that load land in the one just joined
  * instead of dropping the person back where they started.
  */
+/**
+ * Creating another workspace from inside one.
+ *
+ * The same form first run uses, opened from the workspace menu. Once the server has made it,
+ * this switches straight into it — landing on `/` there, since `/workspaces/new` is not a
+ * page anybody wants to come back to.
+ */
+function CreateWorkspaceHere() {
+  const session = useWorkspaceSession();
+  return (
+    <Suspense fallback={null}>
+      <CreateWorkspace
+        onCreated={(workspaceId) => {
+          if (workspaceId === undefined) {
+            location.assign('/');
+            return;
+          }
+          void session.switchTo(workspaceId);
+        }}
+        footer={<Link to="/">Back to {currentWorkspaceName(session)}</Link>}
+      />
+    </Suspense>
+  );
+}
+
+function currentWorkspaceName(session: ReturnType<typeof useWorkspaceSession>): string {
+  return session.workspaces.find((w) => w.id === session.currentId)?.name ?? 'your workspace';
+}
+
 function AcceptInviteHere() {
   return (
     <Routes>

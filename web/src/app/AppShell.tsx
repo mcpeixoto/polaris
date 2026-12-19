@@ -87,6 +87,12 @@ import {
 import { SettingsNav } from './SettingsNav';
 import { useScrollRestoration } from './useScrollRestoration';
 import { PlanPill } from './PlanPill';
+import {
+  SWITCH_WORKSPACE_PREFIX,
+  teamJumpActions,
+  workspaceChordHint,
+  workspaceSwitchActions,
+} from './switchActions';
 import styles from './AppShell.module.css';
 
 export interface AppShellProps {
@@ -183,6 +189,8 @@ export function AppShell({
   const { pathname } = location;
   const sidebar = useSidebarChrome();
   const [commandOpen, setCommandOpen] = useState(false);
+  /** The query the palette opens with — empty unless a command opened it pre-narrowed. */
+  const [commandSeed, setCommandSeed] = useState('');
   const [helpOpen, setHelpOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [createSeed, setCreateSeed] = useState<IssueComposerSeed | undefined>();
@@ -524,7 +532,10 @@ export function AppShell({
         title: 'Open command menu',
         keys: ['mod+k'],
         group: 'General',
-        run: () => setCommandOpen(true),
+        run: () => {
+          setCommandSeed('');
+          setCommandOpen(true);
+        },
       },
       {
         id: 'app.help',
@@ -719,16 +730,31 @@ export function AppShell({
        * unmounted rather than hidden, so the anchors are gone for exactly the same reason
        * and the pickers have to be withdrawn for exactly the same reason.
        */
+      /**
+       * Switching workspace survives the sidebar going away, unlike the pickers below.
+       *
+       * It is the one of them somebody reaches for *because* they are somewhere else — deep
+       * in settings, or with the sidebar folded away to read — and withdrawing it there made
+       * the only way between workspaces depend on chrome that was not on screen. With no menu
+       * to anchor, it opens the palette narrowed to the per-workspace commands instead.
+       */
+      {
+        id: 'nav.switchWorkspace',
+        title: 'Switch workspace',
+        keys: ['o w'],
+        group: 'Navigation',
+        run: () => {
+          if (onSettings || sidebar.collapsed) {
+            setCommandSeed(SWITCH_WORKSPACE_PREFIX);
+            setCommandOpen(true);
+            return;
+          }
+          workspaceMenu.show();
+        },
+      },
       ...(onSettings || sidebar.collapsed
         ? []
         : [
-            {
-              id: 'nav.switchWorkspace',
-              title: 'Switch workspace',
-              keys: ['o w'],
-              group: 'Navigation',
-              run: () => workspaceMenu.show(),
-            },
             {
               id: 'nav.openLabel',
               title: 'Open label',
@@ -1005,17 +1031,33 @@ export function AppShell({
    * the URL rather than by hoisting the dialog's state up here, so the seat check that
    * guards it still runs, and the link is worth sending to somebody.
    */
+  useActions(
+    [
+      ...workspaceSwitchActions(session.workspaces, session.currentId, session.switchTo),
+      ...teamJumpActions(teamTree.roots, navigate),
+    ],
+    [session.workspaces, session.currentId, session.switchTo, teamTree.roots, navigate],
+  );
+
   const workspaceItems: MenuNode[] = [
-    ...(session.workspaces.length > 1 ? [{ kind: 'heading' as const, label: 'Workspaces' }] : []),
-    ...session.workspaces.map((item) => ({
+    // Always headed, now that the list always ends in a way to add another: a lone
+    // workspace above "Create workspace…" with no heading read as a settings entry.
+    { kind: 'heading' as const, label: 'Workspaces' },
+    ...session.workspaces.map((item, index) => ({
       id: item.id,
       label: item.name,
       selected: item.id === session.currentId,
+      keys: workspaceChordHint(index),
       onSelect: () => {
         if (item.id === session.currentId) return;
         void session.switchTo(item.id);
       },
     })),
+    {
+      id: 'workspace-create',
+      label: 'Create workspace…',
+      onSelect: () => void navigate('/workspaces/new'),
+    },
     { kind: 'separator' as const },
     {
       id: 'workspace-settings',
@@ -1704,7 +1746,11 @@ export function AppShell({
         {/* The sidebar's right-click menu, mounted once for every row in the column. */}
         {rowMenu.node}
         <CommandMenuPeekEnabled>
-          <CommandMenu open={commandOpen} onClose={() => setCommandOpen(false)} />
+          <CommandMenu
+            open={commandOpen}
+            onClose={() => setCommandOpen(false)}
+            initialQuery={commandSeed}
+          />
         </CommandMenuPeekEnabled>
         <HelpOverlay open={helpOpen} onClose={() => setHelpOpen(false)} />
         {/* Mounted whether or not it is open, and told which, so it can animate out. */}

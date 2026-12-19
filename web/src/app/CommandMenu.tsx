@@ -52,7 +52,20 @@ type Row =
   | { kind: 'action'; id: string; group: string; action: Action }
   | { kind: 'entity'; id: string; group: string; hit: EntityHit };
 
-export function CommandMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function CommandMenu({
+  open,
+  onClose,
+  initialQuery = '',
+}: {
+  open: boolean;
+  onClose: () => void;
+  /**
+   * What the box holds when it opens. A command that has no anchor on screen to hang its own
+   * menu from — switching workspace with the sidebar collapsed — opens the palette already
+   * narrowed to the commands it would have listed, instead of being withdrawn.
+   */
+  initialQuery?: string;
+}) {
   const { registry, context } = useKeymap();
   const engine = useEngine();
   const navigate = useNavigate();
@@ -183,11 +196,11 @@ export function CommandMenu({ open, onClose }: { open: boolean; onClose: () => v
 
   useEffect(() => {
     if (!open) return;
-    setQuery('');
+    setQuery(initialQuery);
     setActive(0);
     pointerMovedRef.current = false;
     setRecents(loadRecents());
-  }, [open]);
+  }, [open, initialQuery]);
 
   useEffect(() => {
     setActive(0);
