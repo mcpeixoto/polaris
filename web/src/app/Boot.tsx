@@ -107,6 +107,14 @@ export interface WorkspaceSessionValue {
 
 const WorkspaceSessionContext = createContext<WorkspaceSessionValue | null>(null);
 
+/**
+ * The session where there may not be one — a screen that also renders in isolation (its
+ * own tests, a preview) and only wants the session for an optional extra.
+ */
+export function useOptionalWorkspaceSession(): WorkspaceSessionValue | null {
+  return useContext(WorkspaceSessionContext);
+}
+
 export function useWorkspaceSession(): WorkspaceSessionValue {
   const value = useContext(WorkspaceSessionContext);
   if (value === null) {

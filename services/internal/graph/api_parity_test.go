@@ -110,6 +110,9 @@ var notInTheAPI = map[string]string{
 	// Not a mutation at all — it matches the "Resolve" verb but reads a principal. It is
 	// called by the auth middleware and the socket handshake, never by a caller.
 	"ResolvePrincipal": "a read; the verb prefix is a false positive",
+	// Also a read. It asks across every workspace an account belongs to, which a GraphQL
+	// request — a principal inside one workspace — cannot express; GET /auth/resolve serves it.
+	"ResolveIdentifierAcrossWorkspaces": "a read across the account's workspaces; served by GET /auth/resolve",
 
 	"SetGitHubCommentPoster": "composition root: wires the GitHub HTTP client, not a caller mutation",
 	"SetGitLabCommentPoster": "composition root: wires the GitLab HTTP client, not a caller mutation",

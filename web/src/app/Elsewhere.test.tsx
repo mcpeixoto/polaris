@@ -17,6 +17,7 @@ let workspaces = [
 
 vi.mock('./Boot', () => ({
   useWorkspaceSession: () => ({ workspaces, currentId: 'w1', switchTo }),
+  useOptionalWorkspaceSession: () => ({ workspaces, currentId: 'w1', switchTo }),
 }));
 
 vi.mock('~/sync/api', () => ({

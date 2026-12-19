@@ -14,7 +14,7 @@ import { useLocation } from 'react-router';
 import { Button } from '~/components';
 import { auth, type IdentifierHit } from '~/sync/api';
 
-import { useWorkspaceSession } from './Boot';
+import { useOptionalWorkspaceSession, useWorkspaceSession } from './Boot';
 
 /**
  * The other workspaces `identifier` names something in, or `[]`. Asks only while `active` —
@@ -22,10 +22,14 @@ import { useWorkspaceSession } from './Boot';
  * have decided the thing is missing here.
  */
 export function useElsewhere(identifier: string, active: boolean): readonly IdentifierHit[] {
-  const { currentId, workspaces } = useWorkspaceSession();
+  // Optional: the not-found screens also render outside a running workspace, where there
+  // is no other workspace to send anybody to.
+  const session = useOptionalWorkspaceSession();
+  const currentId = session?.currentId ?? '';
   const [hits, setHits] = useState<readonly IdentifierHit[]>([]);
   // With one workspace there is nowhere else for it to be, and no request worth making.
-  const worthAsking = active && identifier !== '' && workspaces.length > 1;
+  const worthAsking =
+    active && identifier !== '' && session !== null && session.workspaces.length > 1;
 
   useEffect(() => {
     if (!worthAsking) {
