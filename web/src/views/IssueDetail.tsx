@@ -29,6 +29,8 @@ import {
 } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 
+import { ElsewhereActions, elsewhereSentence, useElsewhere } from '~/app/Elsewhere';
+
 import { DescriptionEditor } from '~/editor/DescriptionEditor';
 import { isInlineRoot } from '~/editor/marks';
 import { WritingField } from '~/editor/WritingField';
@@ -332,6 +334,9 @@ export function IssueDetail() {
     ],
     [issueId, viewerId],
   );
+  // Only for an identifier no team here has: a team that has it but not this number is a
+  // deleted or archived issue, which the screen below already explains.
+  const elsewhere = useElsewhere(identifier, issue === null && namedTeamKey === null);
 
   // Loaded once for the screen and handed to both panels below. Two hooks asking the same
   // question would be two requests for one issue every time the route moved.
@@ -717,6 +722,24 @@ export function IssueDetail() {
   );
 
   if (issue === null) {
+    if (elsewhere.length > 0) {
+      return (
+        <div className={styles.screen}>
+          <EmptyState
+            title="In another workspace"
+            description={elsewhereSentence(identifier, elsewhere)}
+            action={
+              <>
+                <ElsewhereActions hits={elsewhere} />
+                <Button variant="ghost" onClick={() => navigate(-1)}>
+                  Go back
+                </Button>
+              </>
+            }
+          />
+        </div>
+      );
+    }
     return (
       <div className={styles.screen}>
         <EmptyState

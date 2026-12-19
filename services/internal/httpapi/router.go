@@ -131,6 +131,7 @@ func NewRouter(d Deps) http.Handler {
 	mux.Handle("POST /auth/logout", d.Limits.Anonymous(http.HandlerFunc(auth.logout)))
 	mux.Handle("GET /auth/workspaces", RequireAuth(http.HandlerFunc(auth.workspaces)))
 	mux.Handle("POST /auth/workspaces", RequireAuth(http.HandlerFunc(auth.createWorkspace)))
+	mux.Handle("GET /auth/resolve", RequireAuth(http.HandlerFunc(auth.resolveIdentifier)))
 	mux.Handle("POST /auth/invites/accept", RequireAuth(http.HandlerFunc(auth.acceptInvite)))
 
 	// Sign in with Google / Apple. Anonymous by construction — the whole point is that the
