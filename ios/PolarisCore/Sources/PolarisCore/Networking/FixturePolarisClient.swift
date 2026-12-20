@@ -66,9 +66,15 @@ public actor FixturePolarisClient: PolarisAPI {
     /// registration lands in, and the only route to the create-workspace screen.
     private let hasWorkspace: Bool
 
+    /// Every workspace the account belongs to, and the one `useWorkspace(id:)` last chose.
+    /// More than one is what makes the switcher and the remembered-workspace launch testable.
+    private let allWorkspaces: [Workspace]
+    private var currentWorkspaceId: String?
+
     public init(
         signedIn: Bool = true,
         hasWorkspace: Bool = true,
+        workspaces: [Workspace] = FixtureData.workspaces,
         issues: [Issue] = FixtureData.issues,
         people: [User] = FixtureData.users,
         teams: [Team] = [FixtureData.team],
@@ -89,6 +95,7 @@ public actor FixturePolarisClient: PolarisAPI {
     ) {
         self.signedIn = signedIn
         self.hasWorkspace = hasWorkspace
+        self.allWorkspaces = workspaces
         self.storedIssues = issues
         self.people = people
         self.allTeams = teams
@@ -137,7 +144,7 @@ public actor FixturePolarisClient: PolarisAPI {
             expiresIn: 900,
             accountId: "account",
             // No workspaces is what puts AppModel into `.needsWorkspace`.
-            workspaces: hasWorkspace ? [FixtureData.workspace] : []
+            workspaces: hasWorkspace ? allWorkspaces : []
         )
     }
 
@@ -204,15 +211,22 @@ public actor FixturePolarisClient: PolarisAPI {
 
     @discardableResult
     public func signOut() async -> PolarisError? { nil }
-    public func useWorkspace(id: String) async {}
+    public func useWorkspace(id: String) async {
+        currentWorkspaceId = id
+    }
+
+    /// The workspace the last `useWorkspace(id:)` named, for a test to assert what was opened.
+    public var currentWorkspace: Workspace {
+        allWorkspaces.first { $0.id == currentWorkspaceId } ?? allWorkspaces.first ?? FixtureData.workspace
+    }
 
     // MARK: - Reads
 
     public func viewer() async throws -> Viewer {
         Viewer(
             user: people[0],
-            workspace: FixtureData.workspace,
-            workspaces: [FixtureData.workspace],
+            workspace: currentWorkspace,
+            workspaces: allWorkspaces.isEmpty ? [FixtureData.workspace] : allWorkspaces,
             syncVersion: 1
         )
     }
@@ -935,6 +949,17 @@ public enum FixtureData {
             + "\"urlKey\":\"\(QAFixtureSwitches.workspaceKey)\",\"plan\":\"\(QAFixtureSwitches.plan)\"}"
     )
 
+    /// A second workspace, for the switcher. Only in the stock list under
+    /// `-qa-two-workspaces`, so every screenshot and UI test that never asked for one keeps
+    /// the single-workspace account it was written against.
+    public static let secondWorkspace: Workspace = decoded(
+        #"{"id":"w2","name":"Side Project","urlKey":"side","plan":"free"}"#
+    )
+
+    public static var workspaces: [Workspace] {
+        QAFixtureSwitches.twoWorkspaces ? [workspace, secondWorkspace] : [workspace]
+    }
+
     // Delimited with ##"…"## rather than #"…"#: the colour value starts with `#` directly
     // after a quote, and `"#` would otherwise close the literal in the middle of the JSON.
     public static let team: Team = decoded(
@@ -1406,6 +1431,7 @@ public enum QAFixtureSwitches {
 
     public static var plan: String { value("-qa-plan") ?? "pro" }
     public static var noStates: Bool { args.contains("-qa-no-states") }
+    public static var twoWorkspaces: Bool { args.contains("-qa-two-workspaces") }
 
     /// `-qa-fail-writes` arms a retryable failure, `-qa-refuse-writes` a refusal. Two
     /// arguments because the two halves of a failed write look different on screen and only

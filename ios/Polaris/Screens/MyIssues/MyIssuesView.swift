@@ -30,6 +30,7 @@ struct MyIssuesView: View {
     /// new selection starts, because an apology for a batch from ten minutes ago describes
     /// nothing on screen.
     @State private var bulkResult: BulkIssueResult?
+    @State private var isSwitchingWorkspace = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -81,6 +82,11 @@ struct MyIssuesView: View {
             }
         }
         .background(Theme.background.ignoresSafeArea())
+        .sheet(isPresented: $isSwitchingWorkspace) {
+            if case .ready(let viewer) = model.phase {
+                WorkspaceSwitcherSheet(viewer: viewer)
+            }
+        }
         .navigationTitle(Text("My Issues"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -98,6 +104,43 @@ struct MyIssuesView: View {
                 .accessibilityLabel(Text("New issue"))
                 .accessibilityIdentifier("issues.compose")
             }
+        }
+    }
+
+    /// The open workspace, first in the strip, and the way to another one.
+    ///
+    /// The switcher lived in Settings, and only appeared at all for an account in more than
+    /// one workspace. Somebody who works across two opened Settings to move between them;
+    /// here it is one tap from the screen the app opens on. Drawn for a single workspace too,
+    /// because the sheet is also where a new one is started. In the strip rather than the
+    /// navigation bar: a leading bar item pushes the inline "My Issues" title off a phone.
+    @ViewBuilder
+    private var workspaceButton: some View {
+        if case .ready(let viewer) = model.phase {
+            Button { isSwitchingWorkspace = true } label: {
+                HStack(spacing: Theme.Space.xs + 2) {
+                    WorkspaceMark(name: viewer.workspace.name, size: 18)
+                    Text(viewer.workspace.name)
+                        .font(.system(.footnote).weight(.semibold))
+                        .foregroundStyle(Theme.textPrimary)
+                        .lineLimit(1)
+                        .frame(maxWidth: 160, alignment: .leading)
+                        .fixedSize(horizontal: true, vertical: false)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(Theme.textTertiary)
+                        .accessibilityHidden(true)
+                }
+                .padding(.leading, Theme.Space.xs + 1)
+                .padding(.trailing, Theme.Space.sm + 2)
+                .frame(minHeight: 28)
+                .background(Theme.raised)
+                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.md, style: .continuous))
+            }
+            .buttonStyle(PressableStyle())
+            .accessibilityLabel(Text("Workspace: \(viewer.workspace.name)"))
+            .accessibilityHint(Text("Switch workspace"))
+            .accessibilityIdentifier("issues.workspaceSwitcher")
         }
     }
 
@@ -262,6 +305,8 @@ struct MyIssuesView: View {
     private var workspaceStrip: some View {
         ScrollView(.horizontal) {
             HStack(spacing: Theme.Space.sm) {
+                workspaceButton
+
                 NavigationLink(value: WorkspaceBrowse.projects) {
                     stripChip(title: String(localized: "Projects"), symbol: "hexagon")
                 }

@@ -255,20 +255,8 @@ struct SettingsView: View {
     /// belonging to the workspace being left.
     private var workspaceSwitcher: some View {
         Menu {
-            ForEach(viewer.workspaces) { workspace in
-                Button {
-                    Task {
-                        if let failure = await model.switchWorkspace(to: workspace) {
-                            withAnimation(Theme.easing(0.3)) { switchError = failure }
-                        }
-                    }
-                } label: {
-                    if workspace.id == viewer.workspace.id {
-                        SwiftUI.Label(workspace.name, systemImage: "checkmark")
-                    } else {
-                        Text(workspace.name)
-                    }
-                }
+            WorkspacePicker(viewer: viewer, style: .menu) { failure in
+                withAnimation(Theme.easing(0.3)) { switchError = failure }
             }
         } label: {
             HStack {
