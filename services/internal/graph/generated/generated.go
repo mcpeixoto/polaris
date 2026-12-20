@@ -963,10 +963,10 @@ type ComplexityRoot struct {
 	IssueTransferItem struct {
 		ClearedAssignee func(childComplexity int) int
 		ClearedCycle    func(childComplexity int) int
-		DroppedLabels   func(childComplexity int) int
+		DroppedLabelIds func(childComplexity int) int
 		FromState       func(childComplexity int) int
 		IssueID         func(childComplexity int) int
-		MappedLabels    func(childComplexity int) int
+		MappedLabelIds  func(childComplexity int) int
 		NewIdentifier   func(childComplexity int) int
 		OldIdentifier   func(childComplexity int) int
 		ToState         func(childComplexity int) int
@@ -985,9 +985,11 @@ type ComplexityRoot struct {
 	}
 
 	IssueTransferPlan struct {
-		Blockers     func(childComplexity int) int
-		Items        func(childComplexity int) int
-		TargetTeamID func(childComplexity int) int
+		Blockers      func(childComplexity int) int
+		DroppedLabels func(childComplexity int) int
+		Items         func(childComplexity int) int
+		LabelMoves    func(childComplexity int) int
+		TargetTeamID  func(childComplexity int) int
 	}
 
 	IssueTransferRef struct {
@@ -6302,12 +6304,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.IssueTransferItem.ClearedCycle(childComplexity), true
-	case "IssueTransferItem.droppedLabels":
-		if e.ComplexityRoot.IssueTransferItem.DroppedLabels == nil {
+	case "IssueTransferItem.droppedLabelIds":
+		if e.ComplexityRoot.IssueTransferItem.DroppedLabelIds == nil {
 			break
 		}
 
-		return e.ComplexityRoot.IssueTransferItem.DroppedLabels(childComplexity), true
+		return e.ComplexityRoot.IssueTransferItem.DroppedLabelIds(childComplexity), true
 	case "IssueTransferItem.fromState":
 		if e.ComplexityRoot.IssueTransferItem.FromState == nil {
 			break
@@ -6320,12 +6322,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.IssueTransferItem.IssueID(childComplexity), true
-	case "IssueTransferItem.mappedLabels":
-		if e.ComplexityRoot.IssueTransferItem.MappedLabels == nil {
+	case "IssueTransferItem.mappedLabelIds":
+		if e.ComplexityRoot.IssueTransferItem.MappedLabelIds == nil {
 			break
 		}
 
-		return e.ComplexityRoot.IssueTransferItem.MappedLabels(childComplexity), true
+		return e.ComplexityRoot.IssueTransferItem.MappedLabelIds(childComplexity), true
 	case "IssueTransferItem.newIdentifier":
 		if e.ComplexityRoot.IssueTransferItem.NewIdentifier == nil {
 			break
@@ -6389,12 +6391,24 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.IssueTransferPlan.Blockers(childComplexity), true
+	case "IssueTransferPlan.droppedLabels":
+		if e.ComplexityRoot.IssueTransferPlan.DroppedLabels == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssueTransferPlan.DroppedLabels(childComplexity), true
 	case "IssueTransferPlan.items":
 		if e.ComplexityRoot.IssueTransferPlan.Items == nil {
 			break
 		}
 
 		return e.ComplexityRoot.IssueTransferPlan.Items(childComplexity), true
+	case "IssueTransferPlan.labelMoves":
+		if e.ComplexityRoot.IssueTransferPlan.LabelMoves == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssueTransferPlan.LabelMoves(childComplexity), true
 	case "IssueTransferPlan.targetTeamId":
 		if e.ComplexityRoot.IssueTransferPlan.TargetTeamID == nil {
 			break
@@ -15823,6 +15837,14 @@ the plan it carried out, with the real new identifiers.
 type IssueTransferPlan {
   targetTeamId: UUID!
   items: [IssueTransferItem!]!
+  """
+  Every distinct label replacement across the selection, once each. Kept on the plan rather
+  than repeated per issue: a list of objects inside a list of five hundred issues is priced
+  as a page of pages, and the client could not afford its own preview.
+  """
+  labelMoves: [IssueTransferLabelMove!]!
+  """Every distinct team label that has no counterpart in the target team and is dropped."""
+  droppedLabels: [IssueTransferRef!]!
   """Why the move cannot run. Any one of these stops the whole move: it is all or nothing."""
   blockers: [String!]!
 }
@@ -15836,10 +15858,16 @@ type IssueTransferItem {
   newIdentifier: String!
   fromState: IssueTransferRef!
   toState: IssueTransferRef!
-  """Team labels replaced by the target team's label of the same name, or by the mapping."""
-  mappedLabels: [IssueTransferLabelMove!]!
-  """Team labels with no counterpart in the target team. Workspace labels are always kept."""
-  droppedLabels: [IssueTransferRef!]!
+  """
+  Source label ids this issue carries that are replaced — look the replacement up in the
+  plan's labelMoves.
+  """
+  mappedLabelIds: [UUID!]!
+  """
+  Source label ids this issue loses — named in the plan's droppedLabels. Workspace labels are
+  always kept.
+  """
+  droppedLabelIds: [UUID!]!
   """A cycle belongs to one team, so the issue leaves it."""
   clearedCycle: Boolean!
   """The assignee is not a member of the private target team, so the issue is unassigned."""
@@ -19256,10 +19284,10 @@ func (ec *executionContext) childFields_IssueTransferItem(ctx context.Context, f
 		return ec.fieldContext_IssueTransferItem_fromState(ctx, field)
 	case "toState":
 		return ec.fieldContext_IssueTransferItem_toState(ctx, field)
-	case "mappedLabels":
-		return ec.fieldContext_IssueTransferItem_mappedLabels(ctx, field)
-	case "droppedLabels":
-		return ec.fieldContext_IssueTransferItem_droppedLabels(ctx, field)
+	case "mappedLabelIds":
+		return ec.fieldContext_IssueTransferItem_mappedLabelIds(ctx, field)
+	case "droppedLabelIds":
+		return ec.fieldContext_IssueTransferItem_droppedLabelIds(ctx, field)
 	case "clearedCycle":
 		return ec.fieldContext_IssueTransferItem_clearedCycle(ctx, field)
 	case "clearedAssignee":
@@ -19298,6 +19326,10 @@ func (ec *executionContext) childFields_IssueTransferPlan(ctx context.Context, f
 		return ec.fieldContext_IssueTransferPlan_targetTeamId(ctx, field)
 	case "items":
 		return ec.fieldContext_IssueTransferPlan_items(ctx, field)
+	case "labelMoves":
+		return ec.fieldContext_IssueTransferPlan_labelMoves(ctx, field)
+	case "droppedLabels":
+		return ec.fieldContext_IssueTransferPlan_droppedLabels(ctx, field)
 	case "blockers":
 		return ec.fieldContext_IssueTransferPlan_blockers(ctx, field)
 	}
@@ -42630,68 +42662,50 @@ func (ec *executionContext) fieldContext_IssueTransferItem_toState(_ context.Con
 	return fc, nil
 }
 
-func (ec *executionContext) _IssueTransferItem_mappedLabels(ctx context.Context, field graphql.CollectedField, obj *IssueTransferItem) (ret graphql.Marshaler) {
+func (ec *executionContext) _IssueTransferItem_mappedLabelIds(ctx context.Context, field graphql.CollectedField, obj *IssueTransferItem) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_IssueTransferItem_mappedLabels(ctx, field)
+			return ec.fieldContext_IssueTransferItem_mappedLabelIds(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.MappedLabels, nil
+			return obj.MappedLabelIds, nil
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v []IssueTransferLabelMove) graphql.Marshaler {
-			return ec.marshalNIssueTransferLabelMove2ᚕgithubᚗcomᚋpeixotolabsᚋpolarisᚋservicesᚋinternalᚋgraphᚋgeneratedᚐIssueTransferLabelMoveᚄ(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v []uuid.UUID) graphql.Marshaler {
+			return ec.marshalNUUID2ᚕgithubᚗcomᚋgoogleᚋuuidᚐUUIDᚄ(ctx, selections, v)
 		},
 		true,
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_IssueTransferItem_mappedLabels(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "IssueTransferItem",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_IssueTransferLabelMove(ctx, field)
-		},
-	}
-	return fc, nil
+func (ec *executionContext) fieldContext_IssueTransferItem_mappedLabelIds(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IssueTransferItem", field, false, false, errors.New("field of type UUID does not have child fields"))
 }
 
-func (ec *executionContext) _IssueTransferItem_droppedLabels(ctx context.Context, field graphql.CollectedField, obj *IssueTransferItem) (ret graphql.Marshaler) {
+func (ec *executionContext) _IssueTransferItem_droppedLabelIds(ctx context.Context, field graphql.CollectedField, obj *IssueTransferItem) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_IssueTransferItem_droppedLabels(ctx, field)
+			return ec.fieldContext_IssueTransferItem_droppedLabelIds(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.DroppedLabels, nil
+			return obj.DroppedLabelIds, nil
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v []IssueTransferRef) graphql.Marshaler {
-			return ec.marshalNIssueTransferRef2ᚕgithubᚗcomᚋpeixotolabsᚋpolarisᚋservicesᚋinternalᚋgraphᚋgeneratedᚐIssueTransferRefᚄ(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v []uuid.UUID) graphql.Marshaler {
+			return ec.marshalNUUID2ᚕgithubᚗcomᚋgoogleᚋuuidᚐUUIDᚄ(ctx, selections, v)
 		},
 		true,
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_IssueTransferItem_droppedLabels(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "IssueTransferItem",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_IssueTransferRef(ctx, field)
-		},
-	}
-	return fc, nil
+func (ec *executionContext) fieldContext_IssueTransferItem_droppedLabelIds(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IssueTransferItem", field, false, false, errors.New("field of type UUID does not have child fields"))
 }
 
 func (ec *executionContext) _IssueTransferItem_clearedCycle(ctx context.Context, field graphql.CollectedField, obj *IssueTransferItem) (ret graphql.Marshaler) {
@@ -42964,6 +42978,70 @@ func (ec *executionContext) fieldContext_IssueTransferPlan_items(_ context.Conte
 		IsResolver: false,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_IssueTransferItem(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _IssueTransferPlan_labelMoves(ctx context.Context, field graphql.CollectedField, obj *IssueTransferPlan) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IssueTransferPlan_labelMoves(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.LabelMoves, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []IssueTransferLabelMove) graphql.Marshaler {
+			return ec.marshalNIssueTransferLabelMove2ᚕgithubᚗcomᚋpeixotolabsᚋpolarisᚋservicesᚋinternalᚋgraphᚋgeneratedᚐIssueTransferLabelMoveᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IssueTransferPlan_labelMoves(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "IssueTransferPlan",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_IssueTransferLabelMove(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _IssueTransferPlan_droppedLabels(ctx context.Context, field graphql.CollectedField, obj *IssueTransferPlan) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IssueTransferPlan_droppedLabels(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.DroppedLabels, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []IssueTransferRef) graphql.Marshaler {
+			return ec.marshalNIssueTransferRef2ᚕgithubᚗcomᚋpeixotolabsᚋpolarisᚋservicesᚋinternalᚋgraphᚋgeneratedᚐIssueTransferRefᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IssueTransferPlan_droppedLabels(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "IssueTransferPlan",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_IssueTransferRef(ctx, field)
 		},
 	}
 	return fc, nil
@@ -85950,13 +86028,13 @@ func (ec *executionContext) _IssueTransferItem(ctx context.Context, sel ast.Sele
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
-		case "mappedLabels":
-			out.Values[i] = ec._IssueTransferItem_mappedLabels(ctx, field, obj)
+		case "mappedLabelIds":
+			out.Values[i] = ec._IssueTransferItem_mappedLabelIds(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
-		case "droppedLabels":
-			out.Values[i] = ec._IssueTransferItem_droppedLabels(ctx, field, obj)
+		case "droppedLabelIds":
+			out.Values[i] = ec._IssueTransferItem_droppedLabelIds(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -86106,6 +86184,16 @@ func (ec *executionContext) _IssueTransferPlan(ctx context.Context, sel ast.Sele
 			}
 		case "items":
 			out.Values[i] = ec._IssueTransferPlan_items(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "labelMoves":
+			out.Values[i] = ec._IssueTransferPlan_labelMoves(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "droppedLabels":
+			out.Values[i] = ec._IssueTransferPlan_droppedLabels(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}

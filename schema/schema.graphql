@@ -2684,6 +2684,14 @@ the plan it carried out, with the real new identifiers.
 type IssueTransferPlan {
   targetTeamId: UUID!
   items: [IssueTransferItem!]!
+  """
+  Every distinct label replacement across the selection, once each. Kept on the plan rather
+  than repeated per issue: a list of objects inside a list of five hundred issues is priced
+  as a page of pages, and the client could not afford its own preview.
+  """
+  labelMoves: [IssueTransferLabelMove!]!
+  """Every distinct team label that has no counterpart in the target team and is dropped."""
+  droppedLabels: [IssueTransferRef!]!
   """Why the move cannot run. Any one of these stops the whole move: it is all or nothing."""
   blockers: [String!]!
 }
@@ -2697,10 +2705,16 @@ type IssueTransferItem {
   newIdentifier: String!
   fromState: IssueTransferRef!
   toState: IssueTransferRef!
-  """Team labels replaced by the target team's label of the same name, or by the mapping."""
-  mappedLabels: [IssueTransferLabelMove!]!
-  """Team labels with no counterpart in the target team. Workspace labels are always kept."""
-  droppedLabels: [IssueTransferRef!]!
+  """
+  Source label ids this issue carries that are replaced — look the replacement up in the
+  plan's labelMoves.
+  """
+  mappedLabelIds: [UUID!]!
+  """
+  Source label ids this issue loses — named in the plan's droppedLabels. Workspace labels are
+  always kept.
+  """
+  droppedLabelIds: [UUID!]!
   """A cycle belongs to one team, so the issue leaves it."""
   clearedCycle: Boolean!
   """The assignee is not a member of the private target team, so the issue is unassigned."""

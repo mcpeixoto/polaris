@@ -1692,10 +1692,12 @@ type IssueTransferItem struct {
 	NewIdentifier string            `json:"newIdentifier"`
 	FromState     *IssueTransferRef `json:"fromState"`
 	ToState       *IssueTransferRef `json:"toState"`
-	// Team labels replaced by the target team's label of the same name, or by the mapping.
-	MappedLabels []IssueTransferLabelMove `json:"mappedLabels"`
-	// Team labels with no counterpart in the target team. Workspace labels are always kept.
-	DroppedLabels []IssueTransferRef `json:"droppedLabels"`
+	// Source label ids this issue carries that are replaced — look the replacement up in the
+	// plan's labelMoves.
+	MappedLabelIds []uuid.UUID `json:"mappedLabelIds"`
+	// Source label ids this issue loses — named in the plan's droppedLabels. Workspace labels are
+	// always kept.
+	DroppedLabelIds []uuid.UUID `json:"droppedLabelIds"`
 	// A cycle belongs to one team, so the issue leaves it.
 	ClearedCycle bool `json:"clearedCycle"`
 	// The assignee is not a member of the private target team, so the issue is unassigned.
@@ -1730,6 +1732,12 @@ func (IssueTransferPayload) IsMutationResult() {}
 type IssueTransferPlan struct {
 	TargetTeamID uuid.UUID           `json:"targetTeamId"`
 	Items        []IssueTransferItem `json:"items"`
+	// Every distinct label replacement across the selection, once each. Kept on the plan rather
+	// than repeated per issue: a list of objects inside a list of five hundred issues is priced
+	// as a page of pages, and the client could not afford its own preview.
+	LabelMoves []IssueTransferLabelMove `json:"labelMoves"`
+	// Every distinct team label that has no counterpart in the target team and is dropped.
+	DroppedLabels []IssueTransferRef `json:"droppedLabels"`
 	// Why the move cannot run. Any one of these stops the whole move: it is all or nothing.
 	Blockers []string `json:"blockers"`
 }

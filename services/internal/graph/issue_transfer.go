@@ -41,16 +41,30 @@ func toTransferInput(in generated.IssueTransferInput) (domain.TransferIssuesInpu
 
 func toTransferPlan(p domain.IssueTransferPlan) *generated.IssueTransferPlan {
 	items := make([]generated.IssueTransferItem, 0, len(p.Items))
+	// Label detail is folded onto the plan, once per distinct label, so the preview stays
+	// under the complexity ceiling; each item carries only ids into those two lists.
+	labelMoves := []generated.IssueTransferLabelMove{}
+	droppedLabels := []generated.IssueTransferRef{}
+	seenMove := map[uuid.UUID]bool{}
+	seenDrop := map[uuid.UUID]bool{}
 	for _, it := range p.Items {
-		mapped := make([]generated.IssueTransferLabelMove, 0, len(it.MappedLabels))
+		mapped := make([]uuid.UUID, 0, len(it.MappedLabels))
 		for _, m := range it.MappedLabels {
-			mapped = append(mapped, generated.IssueTransferLabelMove{
-				From: toTransferRef(m.From), To: toTransferRef(m.To),
-			})
+			mapped = append(mapped, m.From.ID)
+			if !seenMove[m.From.ID] {
+				seenMove[m.From.ID] = true
+				labelMoves = append(labelMoves, generated.IssueTransferLabelMove{
+					From: toTransferRef(m.From), To: toTransferRef(m.To),
+				})
+			}
 		}
-		dropped := make([]generated.IssueTransferRef, 0, len(it.DroppedLabels))
+		dropped := make([]uuid.UUID, 0, len(it.DroppedLabels))
 		for _, d := range it.DroppedLabels {
-			dropped = append(dropped, *toTransferRef(d))
+			dropped = append(dropped, d.ID)
+			if !seenDrop[d.ID] {
+				seenDrop[d.ID] = true
+				droppedLabels = append(droppedLabels, *toTransferRef(d))
+			}
 		}
 		warnings := it.Warnings
 		if warnings == nil {
@@ -62,8 +76,8 @@ func toTransferPlan(p domain.IssueTransferPlan) *generated.IssueTransferPlan {
 			NewIdentifier:   it.NewIdentifier,
 			FromState:       toTransferRef(it.FromState),
 			ToState:         toTransferRef(it.ToState),
-			MappedLabels:    mapped,
-			DroppedLabels:   dropped,
+			MappedLabelIds:  mapped,
+			DroppedLabelIds: dropped,
 			ClearedCycle:    it.ClearedCycle,
 			ClearedAssignee: it.ClearedAssignee,
 			Warnings:        warnings,
@@ -73,7 +87,10 @@ func toTransferPlan(p domain.IssueTransferPlan) *generated.IssueTransferPlan {
 	if blockers == nil {
 		blockers = []string{}
 	}
-	return &generated.IssueTransferPlan{TargetTeamID: p.TargetTeamID, Items: items, Blockers: blockers}
+	return &generated.IssueTransferPlan{
+		TargetTeamID: p.TargetTeamID, Items: items, Blockers: blockers,
+		LabelMoves: labelMoves, DroppedLabels: droppedLabels,
+	}
 }
 
 func toTransferRef(r domain.IssueTransferRef) *generated.IssueTransferRef {

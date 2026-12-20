@@ -23,10 +23,24 @@ import type { SyncEngine } from '~/sync/engine';
  */
 export const MAX_TRANSFER_ISSUES = 500;
 
-const TRANSFER_PLAN_FIELDS = /* GraphQL */ `
+export const TRANSFER_PLAN_FIELDS = /* GraphQL */ `
   fragment IssueTransferPlanFields on IssueTransferPlan {
     targetTeamId
     blockers
+    labelMoves {
+      from {
+        id
+        name
+      }
+      to {
+        id
+        name
+      }
+    }
+    droppedLabels {
+      id
+      name
+    }
     items {
       issueId
       oldIdentifier
@@ -39,20 +53,8 @@ const TRANSFER_PLAN_FIELDS = /* GraphQL */ `
         id
         name
       }
-      mappedLabels {
-        from {
-          id
-          name
-        }
-        to {
-          id
-          name
-        }
-      }
-      droppedLabels {
-        id
-        name
-      }
+      mappedLabelIds
+      droppedLabelIds
       clearedCycle
       clearedAssignee
       warnings
@@ -92,8 +94,10 @@ export interface TransferItem {
   readonly newIdentifier: string;
   readonly fromState: TransferRef;
   readonly toState: TransferRef;
-  readonly mappedLabels: readonly { readonly from: TransferRef; readonly to: TransferRef }[];
-  readonly droppedLabels: readonly TransferRef[];
+  /** Source label ids replaced; the replacement is in the plan's `labelMoves`. */
+  readonly mappedLabelIds: readonly UUID[];
+  /** Source label ids lost; named in the plan's `droppedLabels`. */
+  readonly droppedLabelIds: readonly UUID[];
   readonly clearedCycle: boolean;
   readonly clearedAssignee: boolean;
   readonly warnings: readonly string[];
@@ -102,6 +106,8 @@ export interface TransferItem {
 export interface TransferPlan {
   readonly targetTeamId: UUID;
   readonly blockers: readonly string[];
+  readonly labelMoves: readonly { readonly from: TransferRef; readonly to: TransferRef }[];
+  readonly droppedLabels: readonly TransferRef[];
   readonly items: readonly TransferItem[];
 }
 

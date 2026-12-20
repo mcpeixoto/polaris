@@ -132,6 +132,8 @@ function planFor(options: { blockers?: string[]; reviewTo?: { id: string; name: 
   return {
     targetTeamId: ENG,
     blockers: options.blockers ?? [],
+    labelMoves: [{ from: { id: 'l1', name: 'Bug' }, to: { id: 'l2', name: 'Bug' } }],
+    droppedLabels: [{ id: 'l3', name: 'Mission-only' }],
     items: [
       {
         issueId: ISSUE_A,
@@ -139,8 +141,8 @@ function planFor(options: { blockers?: string[]; reviewTo?: { id: string; name: 
         newIdentifier: 'ENG-40',
         fromState: { id: MI_TODO, name: 'Todo' },
         toState: { id: ENG_TODO, name: 'Todo' },
-        mappedLabels: [{ from: { id: 'l1', name: 'Bug' }, to: { id: 'l2', name: 'Bug' } }],
-        droppedLabels: [{ id: 'l3', name: 'Mission-only' }],
+        mappedLabelIds: ['l1'],
+        droppedLabelIds: ['l3'],
         clearedCycle: true,
         clearedAssignee: false,
         warnings: [],
@@ -151,8 +153,8 @@ function planFor(options: { blockers?: string[]; reviewTo?: { id: string; name: 
         newIdentifier: 'ENG-41',
         fromState: { id: MI_REVIEW, name: 'In Review' },
         toState: reviewTo,
-        mappedLabels: [],
-        droppedLabels: [],
+        mappedLabelIds: [],
+        droppedLabelIds: [],
         clearedCycle: false,
         clearedAssignee: true,
         warnings: ['Its sub-issues stay in Mission'],

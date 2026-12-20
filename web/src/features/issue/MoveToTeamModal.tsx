@@ -288,7 +288,7 @@ export function MoveToTeamModal({ open, issueIds, onClose, onMoved }: MoveToTeam
                         ? item.toState.name
                         : `${item.fromState.name} → ${item.toState.name}`}
                     </td>
-                    <td>{labelSummary(item)}</td>
+                    <td>{labelSummary(item, plan)}</td>
                     <td>
                       <ItemNotes item={item} />
                     </td>
@@ -320,12 +320,22 @@ function ItemNotes({ item }: { readonly item: TransferItem }) {
 }
 
 /** What happens to the issue's team labels, in a phrase. Workspace labels never change. */
-function labelSummary(item: TransferItem): string {
+function labelSummary(item: TransferItem, plan: TransferPlan): string {
+  // The plan names each label once; the item only points at them by id.
+  const moves = new Map(plan.labelMoves.map((move) => [move.from.id, move]));
+  const dropped = new Map(plan.droppedLabels.map((label) => [label.id, label]));
   const parts = [
-    ...item.mappedLabels.map((move) =>
-      move.from.name === move.to.name ? move.to.name : `${move.from.name} → ${move.to.name}`,
-    ),
-    ...item.droppedLabels.map((label) => `drops ${label.name}`),
+    ...item.mappedLabelIds.flatMap((id) => {
+      const move = moves.get(id);
+      if (move === undefined) return [];
+      return [
+        move.from.name === move.to.name ? move.to.name : `${move.from.name} → ${move.to.name}`,
+      ];
+    }),
+    ...item.droppedLabelIds.flatMap((id) => {
+      const label = dropped.get(id);
+      return label === undefined ? [] : [`drops ${label.name}`];
+    }),
   ];
   return parts.length === 0 ? 'Unchanged' : parts.join(', ');
 }
