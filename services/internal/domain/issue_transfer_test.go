@@ -536,3 +536,24 @@ func TestTransferIssues_RevokesFromTheOldTeamsScope(t *testing.T) {
 		t.Error("the SEC-only member must receive the revoke, and a SEC-only guest must not receive the DES upsert")
 	}
 }
+
+// A link opened in another workspace asks every workspace the account is in whether it
+// knows the identifier. An issue that moved team must still answer to the link people
+// already copied, or the "this lives in another workspace" offer goes quiet for exactly the
+// issues that were reorganised.
+func TestResolveIdentifierAcrossWorkspaces_FindsAMovedIssueByItsOldIdentifier(t *testing.T) {
+	e := newTransferEnv(t, false)
+	is := e.issue(t, "Move me", nil)
+	e.move(t, domain.TransferIssuesInput{IssueIDs: []uuid.UUID{is.ID}})
+
+	hits, err := e.svc.ResolveIdentifierAcrossWorkspaces(e.ctx, e.p.AccountID, "ENG-1")
+	if err != nil {
+		t.Fatalf("resolve: %v", err)
+	}
+	if len(hits) != 1 || hits[0].WorkspaceID != e.f.WorkspaceID {
+		t.Fatalf("hits for the old identifier = %+v, want this workspace", hits)
+	}
+	if hits, _ := e.svc.ResolveIdentifierAcrossWorkspaces(e.ctx, e.p.AccountID, "ENG-99"); len(hits) != 0 {
+		t.Fatalf("an identifier nothing ever wore resolved: %+v", hits)
+	}
+}
