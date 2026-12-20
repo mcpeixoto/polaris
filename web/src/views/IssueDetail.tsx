@@ -114,6 +114,8 @@ import { DueDatePicker, DueDateValue, EstimatePicker } from '~/features/issue/pr
 import { Relations, SubIssues } from '~/features/issue/relations';
 import { copyRich, titleAsLink } from '~/features/issue/copy';
 import { useOptionalCreateIssue } from '~/features/issue/create-context';
+import { useIdentifierAlias } from '~/features/issue/identifierAlias';
+import { useOptionalMoveToTeam } from '~/features/issue/move-to-team-context';
 import {
   issueRowMenuItems,
   type IssuePropertyKind,
@@ -204,6 +206,10 @@ export function IssueDetail() {
     ['team'],
     [identifier],
   );
+
+  // A miss may be an identifier the issue had before it moved team. The server remembers
+  // those and the replica does not, so it is asked before the screen says the issue is gone.
+  const alias = useIdentifierAlias(identifier, issueId === null);
 
   const issue = useLiveQuery(
     (store) => {
@@ -367,6 +373,7 @@ export function IssueDetail() {
   const more = useMenuTrigger();
   const contextMenu = useContextMenu<string>();
   const createIssue = useOptionalCreateIssue();
+  const moveToTeam = useOptionalMoveToTeam();
   /*
    * The same cascades the row menu draws, about this issue. Asked only while one of the two
    * menus is open: the rail beside it already reads every one of these lists, and a second
@@ -392,6 +399,7 @@ export function IssueDetail() {
   const titleRef = useRef<TitleHandle | null>(null);
 
   const commands = useRef<DetailCommands>({
+    moveToTeam: () => {},
     pickStatus: () => {},
     pickAssignee: () => {},
     pickPriority: () => {},
@@ -606,6 +614,14 @@ export function IssueDetail() {
         run: () => commands.current.askDelete(),
       },
       {
+        id: 'issueDetail.moveToTeam',
+        title: 'Move to team…',
+        keys: ['mod+shift+m'],
+        when: 'detail',
+        group: 'Issues',
+        run: () => commands.current.moveToTeam(),
+      },
+      {
         /*
          * The way out of a title edit that saves nothing.
          *
@@ -721,6 +737,10 @@ export function IssueDetail() {
     [commentSubmit, viewer, viewerId, issue?.estimatesEnabled, issue?.projectId],
   );
 
+  if (issue === null && alias === 'resolving') {
+    return <div className={styles.screen} aria-busy="true" />;
+  }
+
   if (issue === null) {
     if (elsewhere.length > 0) {
       return (
@@ -793,6 +813,7 @@ export function IssueDetail() {
   };
   commands.current.focusTitle = () => titleRef.current?.focus();
   commands.current.askDelete = () => setConfirmingDelete(true);
+  commands.current.moveToTeam = () => moveToTeam?.open([issue.id]);
   commands.current.copyGitBranch = () => {
     const row = engine.store.get('issue', issue.id);
     if (row === undefined) return;
@@ -923,6 +944,7 @@ export function IssueDetail() {
             ),
           ),
         copyGitBranch: () => commands.current.copyGitBranch(),
+        ...(moveToTeam === null ? {} : { moveToTeam: () => commands.current.moveToTeam() }),
         ...(viewerId === null
           ? {}
           : {
@@ -1717,6 +1739,7 @@ const DETAIL_CHORDS: IssueRowMenuChords = {
   markBlockedBy: 'm b',
   markBlocking: 'm x',
   markRelated: 'm r',
+  moveToTeam: 'mod+shift+m',
 };
 
 /**
@@ -1784,6 +1807,7 @@ function detailExtras(
 }
 
 interface DetailCommands {
+  moveToTeam(): void;
   pickStatus(): void;
   pickAssignee(): void;
   pickPriority(): void;
@@ -1885,6 +1909,7 @@ function Activity({
   canSubscribe: boolean;
   onToggleSubscribe: () => void;
 }) {
+  const teamNames = useTeamNames();
   // The heading row is always drawn, feed or no feed: it carries the subscribe control and
   // the people watching, which are facts about the issue and not about its history.
   const head = (
@@ -1965,7 +1990,7 @@ function Activity({
               <span className={styles.eventGlyph}>{eventGlyph(entry.kind)}</span>
               <span className={styles.eventText}>
                 <span className={styles.eventActor}>{actorName(entry.actor, names)}</span>{' '}
-                {describe(entry, names)}
+                {describe(entry, names, teamNames)}
               </span>
               <time
                 className={styles.eventWhen}
@@ -2816,6 +2841,18 @@ function actorName(actor: Actor, names: Record<string, string>): string {
   return names[actor.id] ?? 'Somebody';
 }
 
+/** Every team's current name by id, for the "moved it from … to …" entries. */
+export function useTeamNames(): Record<string, string> {
+  return useLiveQuery(
+    (store) => {
+      const out: Record<string, string> = {};
+      for (const team of store.teams.values()) out[team.id] = team.name;
+      return out;
+    },
+    ['team'],
+  );
+}
+
 /**
  * One activity entry as a sentence.
  *
@@ -2824,7 +2861,11 @@ function actorName(actor: Actor, names: Record<string, string>): string {
  * person renamed later should be called by their current name. Resolving one and not the
  * other is that decision showing through.
  */
-export function describe(entry: HistoryEntry, names: Record<string, string>): string {
+export function describe(
+  entry: HistoryEntry,
+  names: Record<string, string>,
+  teams: Record<string, string> = {},
+): string {
   switch (entry.kind) {
     case 'created':
       return 'created the issue';
@@ -2873,6 +2914,8 @@ export function describe(entry: HistoryEntry, names: Record<string, string>): st
       return movedBetween(entry, 'removed a link', 'linked it to');
     case 'subscribe':
       return entry.toValue === false ? 'stopped watching the issue' : 'started watching the issue';
+    case 'team':
+      return `moved it from ${teamRef(entry.fromValue, teams)} to ${teamRef(entry.toValue, teams)}`;
     default:
       // A newer server may record a kind this build has never heard of. Naming it is more
       // useful than dropping the row, which would leave a gap in a permanent record — but
@@ -2907,6 +2950,23 @@ function humanise(kind: string): string {
     .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
     .replace(/[_-]+/g, ' ')
     .toLowerCase();
+}
+
+/**
+ * One side of a team move: the identifier the issue had there, with the team's name in front
+ * when this replica still knows it.
+ *
+ * The server records `{teamId, identifier}` rather than a name, the same reasoning as an
+ * assignee: a team renamed after the move should be called by its current name, while the
+ * identifier is a fact of the moment and is what anybody holding an old link will recognise.
+ */
+function teamRef(value: unknown, teams: Record<string, string>): string {
+  if (typeof value !== 'object' || value === null) return 'another team';
+  const ref = value as { teamId?: unknown; identifier?: unknown };
+  const identifier = typeof ref.identifier === 'string' ? ref.identifier : null;
+  const name = typeof ref.teamId === 'string' ? teams[ref.teamId] : undefined;
+  if (identifier === null) return name ?? 'another team';
+  return name === undefined ? identifier : `${name} (${identifier})`;
 }
 
 function text(value: unknown): string {

@@ -429,6 +429,22 @@ describe('activity sentences', () => {
     );
   });
 
+  it('names both teams and both identifiers when an issue moves team', () => {
+    const from = { teamId: 'team-mi', identifier: 'MI-12' };
+    const to = { teamId: 'team-eng', identifier: 'ENG-40' };
+    const teams = { 'team-mi': 'Mission', 'team-eng': 'Engineering' };
+    expect(describeEntry(entry('team', from, to), names, teams)).toBe(
+      'moved it from Mission (MI-12) to Engineering (ENG-40)',
+    );
+    // A team this replica no longer holds still reads as the identifier the link carried.
+    expect(describeEntry(entry('team', from, to), names, { 'team-eng': 'Engineering' })).toBe(
+      'moved it from MI-12 to Engineering (ENG-40)',
+    );
+    expect(describeEntry(entry('team', null, to), names)).toBe(
+      'moved it from another team to ENG-40',
+    );
+  });
+
   it('reads an unknown kind as English rather than as a field name', () => {
     // A newer server records something this build has never seen. Dropping the row would
     // leave a gap in a permanent record; printing `slaBreached` would be a machine talking.

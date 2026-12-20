@@ -118,6 +118,7 @@ Reads, on both endpoints:
 - list_my_issues
 - get_project
 - list_milestones
+- preview_issue_transfer
 
 Writes, on /mcp only:
 
@@ -134,6 +135,7 @@ Writes, on /mcp only:
 - link_issues
 - archive_issue
 - add_issue_to_project
+- transfer_issues
 - create_comment
 - update_comment
 - delete_comment

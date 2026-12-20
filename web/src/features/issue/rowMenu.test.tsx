@@ -138,6 +138,28 @@ describe('issueRowMenuItems', () => {
     expect(byId(many, 'delete')?.label).toBe('Delete 3 issues');
   });
 
+  it('offers Move to team on a row and on a selection, with the chord the surface claims', () => {
+    const moveToTeam = vi.fn();
+    const single = issueRowMenuItems(
+      ONE,
+      { pick: vi.fn(), moveToTeam },
+      { moveToTeam: 'mod+shift+m' },
+    );
+    const item = byId(single, 'move-to-team');
+    expect(item?.label).toBe('Move to team…');
+    expect(item?.keys).toBe('mod+shift+m');
+    item?.onSelect?.();
+    expect(moveToTeam).toHaveBeenCalledTimes(1);
+
+    const many = issueRowMenuItems(
+      { count: 3, editable: true, canSetStatus: false, estimates: false, cycles: false },
+      { pick: vi.fn(), moveToTeam },
+    );
+    expect(byId(many, 'move-to-team')?.label).toBe('Move 3 issues to team…');
+    // A surface that cannot open the dialogue offers no row for it.
+    expect(byId(issueRowMenuItems(ONE, { pick: vi.fn() }), 'move-to-team')).toBeUndefined();
+  });
+
   it('carries the navigation the avatar and the chips gave up', () => {
     const goToAssignee = vi.fn();
     const goToLabel = vi.fn();

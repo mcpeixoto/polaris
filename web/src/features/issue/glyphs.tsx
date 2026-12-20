@@ -218,6 +218,17 @@ export function ArchiveGlyph(props: GlyphProps) {
   );
 }
 
+/** Two boxes and an arrow between them: an issue leaving one team for another. */
+export function MoveTeamGlyph(props: GlyphProps) {
+  return (
+    <Glyph {...props}>
+      <rect x="1.5" y="4" width="4.5" height="8" rx="1" />
+      <rect x="10" y="4" width="4.5" height="8" rx="1" />
+      <path d="M6.5 8h3M8.25 6.5 9.75 8l-1.5 1.5" />
+    </Glyph>
+  );
+}
+
 export function BellGlyph(props: GlyphProps) {
   return (
     <Glyph {...props}>

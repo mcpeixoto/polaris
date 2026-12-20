@@ -2677,6 +2677,59 @@ type BulkSkip {
 }
 
 """
+Moving issues into another team, as a plan: what each issue becomes, and what stops the
+move. `issueTransferPreview` returns it without writing anything; `transferIssues` returns
+the plan it carried out, with the real new identifiers.
+"""
+type IssueTransferPlan {
+  targetTeamId: UUID!
+  items: [IssueTransferItem!]!
+  """Why the move cannot run. Any one of these stops the whole move: it is all or nothing."""
+  blockers: [String!]!
+}
+
+type IssueTransferItem {
+  """The issue keeps this id through the move."""
+  issueId: UUID!
+  """Keeps resolving after the move, through issueByIdentifier and search."""
+  oldIdentifier: String!
+  """Predicted in a preview from the target team's counter; the real one after a move."""
+  newIdentifier: String!
+  fromState: IssueTransferRef!
+  toState: IssueTransferRef!
+  """Team labels replaced by the target team's label of the same name, or by the mapping."""
+  mappedLabels: [IssueTransferLabelMove!]!
+  """Team labels with no counterpart in the target team. Workspace labels are always kept."""
+  droppedLabels: [IssueTransferRef!]!
+  """A cycle belongs to one team, so the issue leaves it."""
+  clearedCycle: Boolean!
+  """The assignee is not a member of the private target team, so the issue is unassigned."""
+  clearedAssignee: Boolean!
+  warnings: [String!]!
+}
+
+"""A status or a label, named so the preview reads without a second lookup."""
+type IssueTransferRef {
+  id: UUID!
+  name: String!
+}
+
+type IssueTransferLabelMove {
+  from: IssueTransferRef!
+  to: IssueTransferRef!
+}
+
+"""
+A move lands in one version block, like a bulk edit. The issues come back in their new
+team, with the same ids they had before.
+"""
+type IssueTransferPayload implements MutationResult {
+  version: Int!
+  plan: IssueTransferPlan!
+  issues: [Issue!]!
+}
+
+"""
 Creating an invitation, and the one-time token that goes in the email.
 
 Deliberately not a `MutationResult`: an invite is not a replicated entity, so there is no
@@ -2850,6 +2903,32 @@ input BulkUpdateIssuesInput {
   clearDueDate: Boolean
   addLabelIds: [UUID!]
   removeLabelIds: [UUID!]
+}
+
+"""
+Which issues to move, where, and how to translate the team-owned parts the defaults get
+wrong. Statuses default to the target status with the same category and name, then the
+first of the same category; team labels default to the target team's label of the same
+name, then a workspace label of the same name, else they are dropped.
+"""
+input IssueTransferInput {
+  """At most 500."""
+  issueIds: [UUID!]!
+  targetTeamId: UUID!
+  stateMap: [IssueTransferStateMapInput!]
+  labelMap: [IssueTransferLabelMapInput!]
+}
+
+input IssueTransferStateMapInput {
+  fromStateId: UUID!
+  """Must be one of the target team's statuses."""
+  toStateId: UUID!
+}
+
+input IssueTransferLabelMapInput {
+  fromLabelId: UUID!
+  """Must be a target team label or a workspace label."""
+  toLabelId: UUID!
 }
 
 input CreateLabelInput {
@@ -3540,6 +3619,11 @@ type Query {
 
   issue(id: UUID!): Issue
   issueByIdentifier(identifier: String!): Issue
+  """
+  What moving these issues into another team would do — new identifiers, status and label
+  mapping, anything that blocks it. Writes nothing, not even the team's issue counter.
+  """
+  issueTransferPreview(input: IssueTransferInput!): IssueTransferPlan!
   issues(teamId: UUID!): [Issue!]!
 
   workflowStates(teamId: UUID!): [WorkflowState!]!
@@ -3908,6 +3992,12 @@ type Mutation {
   # ---- issues, continued
 
   bulkUpdateIssues(input: BulkUpdateIssuesInput!, clientId: UUID, opId: UUID): BulkIssuePayload! @idempotent
+  """
+  Moves issues into another team, all or nothing, keeping each issue's id, comments and
+  history. The old identifiers keep resolving. Fails with every blocker listed if any issue
+  cannot move — run issueTransferPreview first to see them.
+  """
+  transferIssues(input: IssueTransferInput!, clientId: UUID, opId: UUID): IssueTransferPayload! @idempotent
   """Restores a soft-deleted issue with its comments and relations, within the window."""
   restoreIssue(id: UUID!, clientId: UUID, opId: UUID): IssuePayload! @idempotent
 

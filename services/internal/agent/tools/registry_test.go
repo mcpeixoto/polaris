@@ -65,7 +65,7 @@ func TestRegistry_ClassifiesEveryToolCorrectly(t *testing.T) {
 		"list_teams": true, "list_projects": true, "get_viewer": true,
 		"list_users": true, "list_workflow_states": true, "list_labels": true,
 		"list_cycles": true, "list_my_issues": true, "get_project": true,
-		"list_milestones": true,
+		"list_milestones": true, "preview_issue_transfer": true,
 	}
 	writes := map[string]bool{
 		"create_issue": true, "update_issue": true, "assign_issue": true,
@@ -74,6 +74,7 @@ func TestRegistry_ClassifiesEveryToolCorrectly(t *testing.T) {
 		"archive_issue": true, "add_issue_to_project": true,
 		"create_comment": true, "update_comment": true, "delete_comment": true,
 		"add_reaction": true, "create_project": true, "update_project": true,
+		"transfer_issues": true,
 	}
 
 	seen := map[string]bool{}

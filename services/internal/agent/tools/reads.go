@@ -265,6 +265,7 @@ var readTools = []Tool{
 			return out, nil
 		},
 	},
+	previewIssueTransferTool,
 }
 
 // listIssues fans out over the caller's teams because the domain layer has no filtered

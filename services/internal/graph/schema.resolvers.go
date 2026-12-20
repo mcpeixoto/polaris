@@ -1948,6 +1948,37 @@ func (r *mutationResolver) BulkUpdateIssues(ctx context.Context, input generated
 	}, nil
 }
 
+// TransferIssues is the resolver for the transferIssues field.
+func (r *mutationResolver) TransferIssues(ctx context.Context, input generated.IssueTransferInput, clientID *uuid.UUID, opID *uuid.UUID) (*generated.IssueTransferPayload, error) {
+	p, err := principalFrom(ctx)
+	if err != nil {
+		return nil, PresentError(ctx, err)
+	}
+	in, err := toTransferInput(input)
+	if err != nil {
+		return nil, PresentError(ctx, err)
+	}
+	// One recorded result for the whole move, like bulkUpdateIssues: a retry after a lost
+	// response must replay the move, not attempt a second one that finds every issue
+	// already in the target team and reports them all as blockers.
+	result, version, err := idempotent(ctx, r.Svc, p, clientID, opID, in,
+		func(ctx context.Context) (domain.IssueTransferResult, int64, error) {
+			return r.Svc.TransferIssues(ctx, p, in)
+		})
+	if err != nil {
+		return nil, PresentError(ctx, err)
+	}
+	issues, err := r.hydrateIssues(ctx, p, selectionFor(ctx, "IssueTransferPayload").childOrNone("issues", "Issue"), result.Issues)
+	if err != nil {
+		return nil, PresentError(ctx, err)
+	}
+	return &generated.IssueTransferPayload{
+		Version: int(version),
+		Plan:    toTransferPlan(result.Plan),
+		Issues:  issues,
+	}, nil
+}
+
 // RestoreIssue is the resolver for the restoreIssue field.
 func (r *mutationResolver) RestoreIssue(ctx context.Context, id uuid.UUID, clientID *uuid.UUID, opID *uuid.UUID) (*generated.IssuePayload, error) {
 	p, err := principalFrom(ctx)
@@ -4979,27 +5010,57 @@ func (r *queryResolver) IssueByIdentifier(ctx context.Context, identifier string
 			break
 		}
 	}
-	if teamID == uuid.Nil {
-		// An unknown prefix and an unreadable team give the same answer, so the identifier
-		// cannot be used to probe for teams the caller may not see.
-		return nil, PresentError(ctx, platform.NotFound("issue"))
-	}
-
-	issues, err := r.Svc.ListIssuesForTeam(ctx, p, teamID)
-	if err != nil {
-		return nil, PresentError(ctx, err)
-	}
-	for _, i := range issues {
-		if i.Number != number {
-			continue
-		}
-		out, err := r.hydrateIssue(ctx, p, selectionFor(ctx, "Issue"), i)
+	if teamID != uuid.Nil {
+		issues, err := r.Svc.ListIssuesForTeam(ctx, p, teamID)
 		if err != nil {
 			return nil, PresentError(ctx, err)
 		}
-		return &out, nil
+		for _, i := range issues {
+			if i.Number != number {
+				continue
+			}
+			out, err := r.hydrateIssue(ctx, p, selectionFor(ctx, "Issue"), i)
+			if err != nil {
+				return nil, PresentError(ctx, err)
+			}
+			return &out, nil
+		}
 	}
-	return nil, PresentError(ctx, platform.NotFound("issue"))
+
+	// No live issue by that name, so it may be one an issue wore before it moved teams —
+	// the link somebody pasted before the move. Tried only after the live lookup, so a live
+	// issue always wins over an old spelling. An unknown prefix, an unreadable team and an
+	// alias the caller cannot follow all give the same not-found, so the identifier still
+	// cannot be used to probe for teams the caller may not see.
+	moved, err := r.Svc.GetIssueByOldIdentifier(ctx, p, identifier)
+	if err != nil {
+		return nil, PresentError(ctx, err)
+	}
+	if moved.ArchivedAt != nil {
+		return nil, PresentError(ctx, platform.NotFound("issue"))
+	}
+	out, err := r.hydrateIssue(ctx, p, selectionFor(ctx, "Issue"), moved)
+	if err != nil {
+		return nil, PresentError(ctx, err)
+	}
+	return &out, nil
+}
+
+// IssueTransferPreview is the resolver for the issueTransferPreview field.
+func (r *queryResolver) IssueTransferPreview(ctx context.Context, input generated.IssueTransferInput) (*generated.IssueTransferPlan, error) {
+	p, err := principalFrom(ctx)
+	if err != nil {
+		return nil, PresentError(ctx, err)
+	}
+	in, err := toTransferInput(input)
+	if err != nil {
+		return nil, PresentError(ctx, err)
+	}
+	plan, err := r.Svc.PreviewIssueTransfer(ctx, p, in)
+	if err != nil {
+		return nil, PresentError(ctx, err)
+	}
+	return toTransferPlan(plan), nil
 }
 
 // Issues is the resolver for the issues field.

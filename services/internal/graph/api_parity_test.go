@@ -132,7 +132,7 @@ var mutatingPrefixes = []string{
 	"Create", "Update", "Delete", "Archive", "Set", "Add", "Remove", "Clear",
 	"Suspend", "Resolve", "Accept", "Decline", "Snooze", "Unsnooze", "Mark", "Revoke", "Invite", "Register", "Unregister", "Login",
 	"Rotate", "Prune", "Ensure", "Refresh", "Purge", "Restore", "Retire", "Unretire", "Move", "Start", "Link", "Merge",
-	"Leave", "Apply", "Sweep", "Send", "Grant",
+	"Leave", "Apply", "Sweep", "Send", "Grant", "Transfer",
 }
 
 func TestAPIParity_EveryDomainMutationIsReachableOverGraphQL(t *testing.T) {

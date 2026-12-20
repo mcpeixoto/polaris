@@ -1,0 +1,115 @@
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/*
+ * The refusal sits in the footer, beside the button that was pressed, so the answer to "why
+ * did nothing happen" is where the eye already is. It takes the free width and pushes the
+ * buttons to the trailing edge, which is where Modal's footer puts them anyway.
+ */
+.refusal {
+  flex: 1;
+  margin: 0;
+  color: var(--text-danger);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-normal);
+}
+
+.notice {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+/* --text-danger is the semantic role for "this cannot go ahead", same as ConfirmDialog. */
+.blockers {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background-color: color-mix(in srgb, var(--text-danger) 12%, transparent);
+  color: var(--text-danger);
+  font-size: var(--font-size-sm);
+  outline: none;
+}
+
+.blockers:focus-visible {
+  box-shadow: 0 0 0 2px var(--border-focus);
+}
+
+.blockersTitle {
+  margin: 0 0 var(--space-1);
+  font-weight: var(--font-weight-semibold);
+}
+
+.list {
+  margin: 0;
+  padding-left: var(--space-4);
+}
+
+.mapping {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.legend {
+  margin-bottom: var(--space-2);
+  padding: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+}
+
+.mappingRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.mappingFrom {
+  color: var(--text-primary);
+  font-size: var(--font-size-sm);
+}
+
+.arrow {
+  color: var(--text-tertiary);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--font-size-sm);
+}
+
+.table th {
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-weight: var(--font-weight-medium);
+  text-align: left;
+}
+
+.table td {
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  vertical-align: top;
+}
+
+.table[aria-busy='true'] tbody {
+  opacity: 0.6;
+}
+
+.identifiers {
+  font-family: var(--font-mono);
+  white-space: nowrap;
+}
+
+.quiet {
+  color: var(--text-tertiary);
+}

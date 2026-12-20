@@ -17,7 +17,7 @@ import { MY_ISSUE_ACTIVITY_QUERY } from '~/gql/operations';
 import { useLiveQuery } from '~/hooks/useLiveQuery';
 import type { Actor, UUID } from '~/store';
 import { gql } from '~/sync/api';
-import { describe, type HistoryEntry } from './IssueDetail';
+import { describe, useTeamNames, type HistoryEntry } from './IssueDetail';
 import styles from './MyIssuesActivity.module.css';
 
 export interface MyIssueActivityRow {
@@ -96,6 +96,7 @@ function Feed({
   names: Record<string, string>;
   onRetry: () => void;
 }) {
+  const teamNames = useTeamNames();
   if (load.phase === 'failed') {
     return (
       <p className={styles.failure} role="status">
@@ -150,7 +151,7 @@ function Feed({
               </span>
               <span className={styles.text}>
                 <span className={styles.actor}>{actorName(row.actor, names)}</span>{' '}
-                {describe(entry, names)}
+                {describe(entry, names, teamNames)}
               </span>
               <time className={styles.when} dateTime={row.createdAt} title={exact(row.createdAt)}>
                 {when(row.createdAt)}
