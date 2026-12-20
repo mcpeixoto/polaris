@@ -610,22 +610,41 @@ func (s *Service) lookupIssueByIdentifier(ctx context.Context, workspaceID uuid.
 	}
 	q := s.db.Queries()
 	team, err := q.GetTeamByKey(ctx, store.GetTeamByKeyParams{WorkspaceID: workspaceID, Key: key})
-	if err != nil {
-		if store.IsNotFound(err) {
-			return nil, nil
-		}
+	if err != nil && !store.IsNotFound(err) {
 		return nil, platform.Internal(err)
 	}
-	row, err := q.GetIssueByTeamAndNumber(ctx, store.GetIssueByTeamAndNumberParams{
-		TeamID: team.ID, Number: number,
-	})
-	if err != nil {
-		if store.IsNotFound(err) {
-			return nil, nil
+	if err == nil {
+		row, err := q.GetIssueByTeamAndNumber(ctx, store.GetIssueByTeamAndNumberParams{
+			TeamID: team.ID, Number: number,
+		})
+		if err == nil {
+			issue := toIssue(store.AsIssueRow(row), team.Key)
+			return &issue, nil
 		}
+		if !store.IsNotFound(err) {
+			return nil, platform.Internal(err)
+		}
+	}
+	// No live issue wears this identifier, so it may be one an issue had before it moved
+	// teams. A commit message or PR title written last month still names the old one, and
+	// the live lookup above going first is what lets a live issue win over an alias.
+	return s.issueFromAlias(ctx, q, workspaceID, key, number)
+}
+
+// issueFromAlias is the old-identifier fallback, shaped like lookupIssueByIdentifier's
+// answer: nil for no such issue.
+func (s *Service) issueFromAlias(
+	ctx context.Context, q *store.Queries, workspaceID uuid.UUID, key string, number int64,
+) (*model.Issue, error) {
+	row, err := lookupIssueAlias(ctx, q, workspaceID, key, number)
+	if err != nil || row == nil {
+		return nil, err
+	}
+	team, err := q.GetTeam(ctx, row.TeamID)
+	if err != nil {
 		return nil, platform.Internal(err)
 	}
-	issue := toIssue(store.AsIssueRow(row), team.Key)
+	issue := toIssue(*row, team.Key)
 	return &issue, nil
 }
 

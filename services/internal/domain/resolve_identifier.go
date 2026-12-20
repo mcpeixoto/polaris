@@ -2,6 +2,7 @@ package domain
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
 	"github.com/google/uuid"
@@ -69,6 +70,11 @@ func (s *Service) identifierVisibleIn(ctx context.Context, q *store.Queries, acc
 		}
 	}
 	if teamID == uuid.Nil {
+		// No live team wears the key, but an issue moved out of a team that has since been
+		// renamed or deleted still answers to its old identifier here.
+		if kind == "issue" {
+			return s.aliasVisibleIn(ctx, q, accountID, workspaceID, teams, key, number)
+		}
 		return false, nil
 	}
 
@@ -86,11 +92,51 @@ func (s *Service) identifierVisibleIn(ctx context.Context, q *store.Queries, acc
 
 	if _, err := q.GetIssueByTeamAndNumber(ctx, store.GetIssueByTeamAndNumberParams{TeamID: teamID, Number: number}); err != nil {
 		if store.IsNotFound(err) {
-			return false, nil
+			// The live identifier wins; only once nothing wears it does an old one count —
+			// the same order issueByIdentifier follows, so a link moved to another team
+			// still offers the workspace it now lives in.
+			return s.aliasVisibleIn(ctx, q, accountID, workspaceID, teams, key, number)
 		}
 		return false, platform.Internal(err)
 	}
 	return true, nil
+}
+
+// aliasVisibleIn answers for an identifier an issue wore before it moved team: visible when
+// the issue it now belongs to sits in a team the caller can see in that workspace.
+func (s *Service) aliasVisibleIn(ctx context.Context, q *store.Queries, accountID, workspaceID uuid.UUID, teams []store.Team, key string, number int64) (bool, error) {
+	issueID, err := q.GetIssueIdByAlias(ctx, store.GetIssueIdByAliasParams{
+		WorkspaceID: workspaceID, OldIdentifier: fmt.Sprintf("%s-%d", key, number),
+	})
+	if err != nil {
+		if store.IsNotFound(err) {
+			return false, nil
+		}
+		return false, platform.Internal(err)
+	}
+	issue, err := q.GetIssue(ctx, issueID)
+	if err != nil {
+		if store.IsNotFound(err) {
+			return false, nil
+		}
+		return false, platform.Internal(err)
+	}
+	private := false
+	found := false
+	for _, t := range teams {
+		if t.ID == issue.TeamID && t.DeletedAt == nil {
+			private, found = t.Private, true
+			break
+		}
+	}
+	if !found {
+		return false, nil
+	}
+	p, err := s.ResolvePrincipal(ctx, accountID, workspaceID)
+	if err != nil {
+		return false, nil
+	}
+	return authz.Visible(p, authz.TeamScope(issue.TeamID, private)), nil
 }
 
 // splitLookup reads ENG-12 as an issue and ENG as a team key. Anything else is "".

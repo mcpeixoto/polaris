@@ -45,13 +45,19 @@ deleted_at   timestamptz      -- 30-day recovery window
 **Issue identifiers.** `team_id + number`, with the number from a per-team counter row (same lock pattern as the sync version). Plus:
 
 ```sql
+-- migrations/000097_issue_team_transfer.up.sql
 CREATE TABLE issue_identifier_history (
-  workspace_id uuid, old_identifier text, issue_id uuid,
-  PRIMARY KEY (workspace_id, old_identifier)
+  workspace_id   uuid NOT NULL REFERENCES workspace(id) ON DELETE CASCADE,
+  old_identifier text NOT NULL,   -- canonical: upper-case key, hyphen, number
+  issue_id       uuid NOT NULL REFERENCES issue(id) ON DELETE CASCADE,
+  created_at     timestamptz NOT NULL DEFAULT now()
 );
+CREATE UNIQUE INDEX issue_identifier_history_key
+  ON issue_identifier_history (workspace_id, upper(old_identifier));
+CREATE INDEX issue_identifier_history_issue_idx ON issue_identifier_history (issue_id);
 ```
 
-Old identifiers must resolve forever — team moves mint a new one, but URLs, git magic words, autolinks, and release scanning all still reference the old.
+Old identifiers must resolve forever — team moves (`transferIssues`, `domain/issue_transfer.go`) mint a new one, but URLs, git magic words, autolinks, and release scanning all still reference the old. Every identifier lookup (`issueByIdentifier`, search's identifier pin, `GetIssueByRef` behind the agent and MCP tools, the GitHub/GitLab magic-word lookup) tries the live `team key + number` first and falls back to this table only on a miss, so a live issue always beats an alias. One row per spelling: an issue moved twice has two. A spelling can only collide after a team key is renamed and reused; the insert is `ON CONFLICT … DO UPDATE`, so the most recent wearer wins.
 
 **Partitioning** (monthly, by `created_at`):
 - `change_log` — dropped after 30 days, so partitions are dropped, never `DELETE`d

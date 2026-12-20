@@ -710,6 +710,13 @@ type IssueHistory struct {
 	CreatedAt   time.Time
 }
 
+type IssueIdentifierHistory struct {
+	WorkspaceID   uuid.UUID
+	OldIdentifier string
+	IssueID       uuid.UUID
+	CreatedAt     time.Time
+}
+
 type IssueLabel struct {
 	ID          uuid.UUID
 	WorkspaceID uuid.UUID

@@ -208,31 +208,47 @@ func (s *Service) pinnedSearchIssue(
 	ctx context.Context, q *store.Queries, p *authz.Principal, in SearchInput, key string, number int64,
 ) (*model.Issue, error) {
 	team, err := q.GetTeamByKey(ctx, store.GetTeamByKeyParams{WorkspaceID: p.WorkspaceID, Key: key})
-	if err != nil {
-		if store.IsNotFound(err) {
-			return nil, nil
-		}
+	if err != nil && !store.IsNotFound(err) {
 		return nil, platform.Internal(err)
 	}
+	if err == nil {
+		row, err := q.GetIssueByTeamAndNumber(ctx, store.GetIssueByTeamAndNumberParams{
+			TeamID: team.ID, Number: number,
+		})
+		if err != nil && !store.IsNotFound(err) {
+			return nil, platform.Internal(err)
+		}
+		if err == nil {
+			// A live issue wears this identifier, so it answers — or, if the caller may
+			// not see it, nothing does. Falling through to the alias here would let an old
+			// spelling outrank the issue that holds it now.
+			return pinnedIfVisible(p, in, store.AsIssueRow(row), team)
+		}
+	}
+	// An identifier from before a move between teams. The issue is judged in its current
+	// team, which is the only one whose visibility means anything now.
+	alias, err := lookupIssueAlias(ctx, q, p.WorkspaceID, key, number)
+	if err != nil || alias == nil {
+		return nil, err
+	}
+	current, err := q.GetTeam(ctx, alias.TeamID)
+	if err != nil {
+		return nil, platform.Internal(err)
+	}
+	return pinnedIfVisible(p, in, *alias, current)
+}
+
+func pinnedIfVisible(p *authz.Principal, in SearchInput, row store.GetIssueRow, team store.Team) (*model.Issue, error) {
 	if in.TeamID != nil && team.ID != *in.TeamID {
 		return nil, nil
 	}
 	if !p.Teams.Has(team.ID) {
 		return nil, nil
 	}
-	row, err := q.GetIssueByTeamAndNumber(ctx, store.GetIssueByTeamAndNumberParams{
-		TeamID: team.ID, Number: number,
-	})
-	if err != nil {
-		if store.IsNotFound(err) {
-			return nil, nil
-		}
-		return nil, platform.Internal(err)
-	}
 	if row.ArchivedAt != nil && !in.IncludeArchived {
 		return nil, nil
 	}
-	issue := toIssue(store.AsIssueRow(row), team.Key)
+	issue := toIssue(row, team.Key)
 	return &issue, nil
 }
 

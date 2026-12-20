@@ -1671,6 +1671,89 @@ type IssueTemplatePayload struct {
 
 func (IssueTemplatePayload) IsMutationResult() {}
 
+// Which issues to move, where, and how to translate the team-owned parts the defaults get
+// wrong. Statuses default to the target status with the same category and name, then the
+// first of the same category; team labels default to the target team's label of the same
+// name, then a workspace label of the same name, else they are dropped.
+type IssueTransferInput struct {
+	// At most 500.
+	IssueIds     []uuid.UUID                  `json:"issueIds"`
+	TargetTeamID uuid.UUID                    `json:"targetTeamId"`
+	StateMap     []IssueTransferStateMapInput `json:"stateMap,omitempty"`
+	LabelMap     []IssueTransferLabelMapInput `json:"labelMap,omitempty"`
+}
+
+type IssueTransferItem struct {
+	// The issue keeps this id through the move.
+	IssueID uuid.UUID `json:"issueId"`
+	// Keeps resolving after the move, through issueByIdentifier and search.
+	OldIdentifier string `json:"oldIdentifier"`
+	// Predicted in a preview from the target team's counter; the real one after a move.
+	NewIdentifier string            `json:"newIdentifier"`
+	FromState     *IssueTransferRef `json:"fromState"`
+	ToState       *IssueTransferRef `json:"toState"`
+	// Source label ids this issue carries that are replaced — look the replacement up in the
+	// plan's labelMoves.
+	MappedLabelIds []uuid.UUID `json:"mappedLabelIds"`
+	// Source label ids this issue loses — named in the plan's droppedLabels. Workspace labels are
+	// always kept.
+	DroppedLabelIds []uuid.UUID `json:"droppedLabelIds"`
+	// A cycle belongs to one team, so the issue leaves it.
+	ClearedCycle bool `json:"clearedCycle"`
+	// The assignee is not a member of the private target team, so the issue is unassigned.
+	ClearedAssignee bool     `json:"clearedAssignee"`
+	Warnings        []string `json:"warnings"`
+}
+
+type IssueTransferLabelMapInput struct {
+	FromLabelID uuid.UUID `json:"fromLabelId"`
+	// Must be a target team label or a workspace label.
+	ToLabelID uuid.UUID `json:"toLabelId"`
+}
+
+type IssueTransferLabelMove struct {
+	From *IssueTransferRef `json:"from"`
+	To   *IssueTransferRef `json:"to"`
+}
+
+// A move lands in one version block, like a bulk edit. The issues come back in their new
+// team, with the same ids they had before.
+type IssueTransferPayload struct {
+	Version int                `json:"version"`
+	Plan    *IssueTransferPlan `json:"plan"`
+	Issues  []Issue            `json:"issues"`
+}
+
+func (IssueTransferPayload) IsMutationResult() {}
+
+// Moving issues into another team, as a plan: what each issue becomes, and what stops the
+// move. `issueTransferPreview` returns it without writing anything; `transferIssues` returns
+// the plan it carried out, with the real new identifiers.
+type IssueTransferPlan struct {
+	TargetTeamID uuid.UUID           `json:"targetTeamId"`
+	Items        []IssueTransferItem `json:"items"`
+	// Every distinct label replacement across the selection, once each. Kept on the plan rather
+	// than repeated per issue: a list of objects inside a list of five hundred issues is priced
+	// as a page of pages, and the client could not afford its own preview.
+	LabelMoves []IssueTransferLabelMove `json:"labelMoves"`
+	// Every distinct team label that has no counterpart in the target team and is dropped.
+	DroppedLabels []IssueTransferRef `json:"droppedLabels"`
+	// Why the move cannot run. Any one of these stops the whole move: it is all or nothing.
+	Blockers []string `json:"blockers"`
+}
+
+// A status or a label, named so the preview reads without a second lookup.
+type IssueTransferRef struct {
+	ID   uuid.UUID `json:"id"`
+	Name string    `json:"name"`
+}
+
+type IssueTransferStateMapInput struct {
+	FromStateID uuid.UUID `json:"fromStateId"`
+	// Must be one of the target team's statuses.
+	ToStateID uuid.UUID `json:"toStateId"`
+}
+
 // Both a label and a group of labels: a group is a label with `isGroup` set.
 //
 // One entity rather than two tables means one picker, one permission rule and one place

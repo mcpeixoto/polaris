@@ -261,6 +261,7 @@ var issueWriteTools = []Tool{
 			return issueDetailJSON(updated), nil
 		},
 	},
+	transferIssuesTool,
 }
 
 func createIssue(ctx context.Context, svc *domain.Service, p *authz.Principal, args map[string]any) (any, error) {

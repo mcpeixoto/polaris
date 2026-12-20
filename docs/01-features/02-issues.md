@@ -68,16 +68,47 @@ the move is the one structural action undo covers besides deletion, and what com
 move's own consequences, not whatever was edited afterwards (most fields restore; labels,
 subscribers, estimates and access-related assignments may not).
 
+The API is `issueTransferPreview` (writes nothing) and `transferIssues` (all or nothing, one
+transaction, one sync version block, up to 500 issues). Both take the same
+`IssueTransferInput`: the issue ids, the target team, and optional `stateMap` / `labelMap`
+overrides. The preview returns, per issue, the old and predicted new identifier, the status it
+lands in, which team labels are remapped or dropped, whether its cycle or assignee is cleared,
+and warnings; plus plan-level `blockers`. If any blocker exists the move refuses with all of
+them listed, so a selection never ends up split across two teams.
+
+In the web client, "Move to team…" is in the row menu (one row or a selection), the issue
+header's ⋯ menu and the command menu, bound to `Cmd/Ctrl+Shift+M` in the list and on the issue
+screen. One dialogue picks the team (the issues' own team is left out when they all share one)
+and shows the server's preview: old → new identifier, status, labels, cleared cycle or
+assignee, warnings, and one status select per source status that feeds `stateMap`. Blockers
+are listed at the top and the Move button refuses with a reason rather than going grey. After
+the move a toast names the result, and if the screen was showing a moved issue it is replaced
+with the new identifier. Opening an old identifier that the replica cannot find asks
+`issueByIdentifier` and replace-navigates to the current one. The activity feed reads the
+`team` entry as "moved it from Mission (MI-12) to Engineering (ENG-40)". Undo is not offered
+yet. The agent and MCP tools are `preview_issue_transfer` and `transfer_issues`.
+
+Moving needs `issue.update` in the source team and `issue.create` in the target team. A retired
+or archived target team refuses; an issue in a retired team, one already in the target team, or
+one whose status has no counterpart in the target team is a blocker.
+
 Field effects on move:
 
 | Property | Effect | Mitigation |
 |---|---|---|
-| Issue ID | **New identifier minted**; old IDs remain searchable and old URLs redirect. Inline `#ENG-123` references still link but don't visually update | — |
-| Status | Mapped to the closest status in the destination workflow; if the destination uses triage and the mover is outside that team, open issues land in Triage; closed stays closed | — |
-| Cycle | Cleared if no corresponding cycle exists | — |
-| Team labels | Removed | Create a same-named label in the destination team first |
-| Project | Removed | Add the destination team to the project before moving |
-| Relations, priority | Preserved | — |
+| Issue id (uuid) | **Unchanged** — comments, history, subscriptions, attachments, relations and sub-issues all stay attached | — |
+| Identifier | **New number from the target team's counter**. The old identifier is kept in `issue_identifier_history` and still resolves through `issueByIdentifier`, search, the agent/MCP tools and GitHub/GitLab magic words. A live issue always wins over an old spelling. An issue moved twice keeps both old identifiers | — |
+| Status | `stateMap` if given; else the target status with the same category and name; else the first target status of the same category. No status of that category is a blocker. Category timestamps move only when the category does | Pass `stateMap` |
+| Cycle | Cleared — a cycle belongs to one team | — |
+| Team labels | `labelMap` if given; else the target team's label of the same name; else a workspace label of the same name; else dropped (reported). Workspace labels are kept | Create a same-named label in the target team, or pass `labelMap` |
+| Assignee | Cleared (and reported) when the target team is private and the assignee is not a member | — |
+| Project, milestone, priority, estimate, due date, parent | Preserved | — |
+| Sub-issues | Not moved with the parent; the preview warns when children stay behind | Select them too |
+
+The issue's history gets a `team` entry carrying the old and new team and identifier, plus a
+`state` entry if the status changed. The move is silent: no inbox rows, webhooks or Slack
+posts. On the sync stream each issue is a revoke in the old team's scope, an upsert in the new
+one, and its comments, labels, relations and attachments republished in the new scope.
 
 ## Selecting and bulk actions
 
@@ -135,9 +166,9 @@ stored `blocks` row from the other end, and `Duplicate of` also moves this issue
 reserved Duplicate status. "Create related" opens the composer seeded with the team and project
 and writes the link once the new issue exists.
 
-**Not offered yet:** moving an issue to another team (`Cmd/Ctrl+Shift+M` above) — the API has
-no mutation for it and `UpdateIssueInput` carries no `teamId`, so there is nothing for a menu
-item to call. "Convert to project/template" and "Open in" are out of scope for Polaris.
+Moving an issue to another team goes through `transferIssues` (see "Moving an issue between
+teams" above), not `UpdateIssueInput`, which carries no `teamId`. "Convert to project/template"
+and "Open in" are out of scope for Polaris.
 
 ### Blocked rows
 

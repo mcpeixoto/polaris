@@ -38,6 +38,7 @@ import {
   EstimateGlyph,
   LinkGlyph,
   MilestoneGlyph,
+  MoveTeamGlyph,
   PencilGlyph,
   PlusGlyph,
   ProjectGlyph,
@@ -140,6 +141,13 @@ export interface IssueRowMenuCommands {
   markAs?(kind: MarkAsKind, otherId: string): void;
   /** A new issue seeded with this one's title, description and properties. */
   makeCopy?(): void;
+  /**
+   * Opens "Move to team…" for every targeted issue.
+   *
+   * Offered on a selection as well as a row: moving a batch is the case the flow exists for
+   * (a reorganisation, a misfiled import), and the server plans the whole batch at once.
+   */
+  moveToTeam?(): void;
   /** Puts the caret in the Links panel's URL box. Detail screen only. */
   addLink?(): void;
   /** Puts the caret in the title. Detail screen only. */
@@ -173,7 +181,8 @@ export type IssueRowMenuChords = Readonly<
       | 'createSubIssue'
       | 'markBlockedBy'
       | 'markBlocking'
-      | 'markRelated',
+      | 'markRelated'
+      | 'moveToTeam',
       string
     >
   >
@@ -649,6 +658,17 @@ export function issueRowMenuItems(
       icon: <CopyGlyph />,
       disabled: !target.editable,
       onSelect: () => makeCopy(),
+    });
+  }
+  if (commands.moveToTeam !== undefined) {
+    const moveToTeam = commands.moveToTeam;
+    issueActions.push({
+      id: 'move-to-team',
+      label: target.count === 1 ? 'Move to team…' : `Move ${String(target.count)} issues to team…`,
+      icon: <MoveTeamGlyph />,
+      ...(chords.moveToTeam === undefined ? {} : { keys: chords.moveToTeam }),
+      disabled: !target.editable,
+      onSelect: () => moveToTeam(),
     });
   }
   if (commands.toggleSubscribe !== undefined && target.count === 1) {

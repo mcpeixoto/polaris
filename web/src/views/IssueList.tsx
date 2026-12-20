@@ -92,6 +92,7 @@ import {
 } from '~/features/issue/mutations';
 import { copyRich, titleAsLink } from '~/features/issue/copy';
 import { useOptionalCreateIssue } from '~/features/issue/create-context';
+import { useOptionalMoveToTeam } from '~/features/issue/move-to-team-context';
 import { RelationFlag } from '~/features/issue/RelationFlag';
 import { blockedBy, blockedTitle } from '~/features/issue/relationLinks';
 import { groupMenuItems, readGroupStatusOffer } from '~/features/issue/groupMenu';
@@ -502,6 +503,8 @@ interface ListCommands {
   open(): void;
   askArchive(): void;
   askDelete(): void;
+  /** Opens "Move to team…" for the selection, or the cursor row. */
+  moveToTeam(): void;
   reorder(delta: number): void;
   reorderToEnd(delta: number): void;
   canReorder(): boolean;
@@ -1215,6 +1218,7 @@ export function IssueList({
     enabled: contextOpen,
   });
   const createIssue = useOptionalCreateIssue();
+  const moveToTeam = useOptionalMoveToTeam();
 
   /**
    * How the board scrolls one of its cards into view, handed up by `Board` while it is
@@ -1262,6 +1266,7 @@ export function IssueList({
     open: () => {},
     askArchive: () => {},
     askDelete: () => {},
+    moveToTeam: () => {},
     reorder: () => {},
     reorderToEnd: () => {},
     canReorder: () => false,
@@ -1377,6 +1382,10 @@ export function IssueList({
     askDelete: () => {
       if (targets.length === 0) return;
       setPendingDelete(targets);
+    },
+    moveToTeam: () => {
+      if (targets.length === 0 || moveToTeam === null) return;
+      moveToTeam.open(targets);
     },
     exportCsv: () => {
       const role: ExportRole = viewer?.role ?? 'member';
@@ -2026,6 +2035,15 @@ export function IssueList({
         group: 'Issues',
         enabled: () => commands.current.hasRows(),
         run: () => commands.current.askArchive(),
+      },
+      {
+        id: 'issueList.moveToTeam',
+        title: 'Move to team…',
+        keys: ['mod+shift+m'],
+        when: 'list',
+        group: 'Issues',
+        enabled: () => commands.current.hasRows(),
+        run: () => commands.current.moveToTeam(),
       },
       {
         id: 'issueList.collapseGroup',
@@ -3203,6 +3221,14 @@ export function IssueList({
               closeContext();
               commands.current.askDelete();
             },
+            ...(moveToTeam === null
+              ? {}
+              : {
+                  moveToTeam: () => {
+                    closeContext();
+                    commands.current.moveToTeam();
+                  },
+                }),
           },
           {
             status: 's',
@@ -3215,6 +3241,7 @@ export function IssueList({
             due: 'shift+d',
             subscribe: 'shift+s',
             copyGitBranch: 'mod+shift+period',
+            moveToTeam: 'mod+shift+m',
           },
           rowMenuOptions,
         )}

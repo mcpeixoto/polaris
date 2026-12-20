@@ -82,6 +82,13 @@ type Querier interface {
 	// creations in the same team.
 	//
 	AllocateIssueNumber(ctx context.Context, id uuid.UUID) (int64, error)
+	// Moving issues between teams. See domain/issue_transfer.go for the rules; these are the
+	// statements that only a move needs.
+	// AllocateIssueNumbers reserves n consecutive numbers in one statement and returns the
+	// last. The caller derives the first as last - n + 1. Same row lock as AllocateIssueNumber,
+	// taken once for the whole batch instead of once per issue.
+	//
+	AllocateIssueNumbers(ctx context.Context, arg AllocateIssueNumbersParams) (int64, error)
 	// The ledger row and the running total move together or not at all.
 	AppendAiCreditEntry(ctx context.Context, arg AppendAiCreditEntryParams) (uuid.UUID, error)
 	AppendChange(ctx context.Context, arg AppendChangeParams) error
@@ -702,6 +709,11 @@ type Querier interface {
 	// interleave with a concurrent status change and lose one of them.
 	//
 	GetIssueForUpdate(ctx context.Context, id uuid.UUID) (GetIssueForUpdateRow, error)
+	// GetIssueIdByAlias resolves an old identifier to the issue that wore it. Deleted issues
+	// are excluded here rather than left to the caller, so a soft-deleted issue answers "not
+	// found" by alias exactly as it does by its live identifier.
+	//
+	GetIssueIdByAlias(ctx context.Context, arg GetIssueIdByAliasParams) (uuid.UUID, error)
 	GetIssueRelation(ctx context.Context, id uuid.UUID) (IssueRelation, error)
 	GetIssueSubscription(ctx context.Context, arg GetIssueSubscriptionParams) (IssueSubscription, error)
 	GetIssueTemplate(ctx context.Context, id uuid.UUID) (GetIssueTemplateRow, error)
@@ -852,6 +864,7 @@ type Querier interface {
 	// Inbound email idempotency: a retried webhook with the same Message-ID must not mint
 	// a second issue. Replies are refused before they reach this table.
 	InsertInboundEmail(ctx context.Context, arg InsertInboundEmailParams) (InboundEmail, error)
+	InsertIssueIdentifierAlias(ctx context.Context, arg InsertIssueIdentifierAliasParams) error
 	InsertWebhookDelivery(ctx context.Context, arg InsertWebhookDeliveryParams) (WebhookDelivery, error)
 	InsertWorkspaceURLAlias(ctx context.Context, arg InsertWorkspaceURLAliasParams) error
 	IsTeamMember(ctx context.Context, arg IsTeamMemberParams) (bool, error)
@@ -1052,6 +1065,7 @@ type Querier interface {
 	// read there is three queries per visible row.
 	//
 	ListIssueHistoryForIssues(ctx context.Context, arg ListIssueHistoryForIssuesParams) ([]IssueHistory, error)
+	ListIssueIdentifierAliases(ctx context.Context, issueID uuid.UUID) ([]string, error)
 	ListIssueLabels(ctx context.Context, issueID uuid.UUID) ([]IssueLabel, error)
 	// ListIssueLabelsForIssues is the same listing for a whole page of issues at once.
 	//
@@ -1465,6 +1479,13 @@ type Querier interface {
 	ReadChangesSince(ctx context.Context, arg ReadChangesSinceParams) ([]ChangeLog, error)
 	RecordWebhookFailure(ctx context.Context, id uuid.UUID) (int32, error)
 	RecordWebhookSuccess(ctx context.Context, id uuid.UUID) error
+	RefreshAttachmentTeams(ctx context.Context, issueIds []uuid.UUID) error
+	// The three denormalised team ids a move leaves stale. None of their triggers fire on a
+	// change to issue.team_id — they fire on the row's own issue columns — so the move has to
+	// rewrite them, and it does so in one statement each for the whole batch.
+	//
+	RefreshIssueLabelTeams(ctx context.Context, issueIds []uuid.UUID) error
+	RefreshIssueRelationTeams(ctx context.Context, issueIds []uuid.UUID) error
 	// A mutation that fails must not leave a claimed key behind: the client's retry would
 	// then read an empty result and believe the write succeeded.
 	//
@@ -1553,6 +1574,11 @@ type Querier interface {
 	RestoreProject(ctx context.Context, arg RestoreProjectParams) (Project, error)
 	RestoreTeam(ctx context.Context, arg RestoreTeamParams) (Team, error)
 	RetargetCustomerRequests(ctx context.Context, arg RetargetCustomerRequestsParams) ([]CustomerRequest, error)
+	// RetargetIssueLabel swaps one application's label in place. The row keeps its id, and
+	// the BEFORE UPDATE OF label_id trigger refills team_id and group_id from the issue's new
+	// team and re-checks that the label is usable there.
+	//
+	RetargetIssueLabel(ctx context.Context, arg RetargetIssueLabelParams) (IssueLabel, error)
 	// RetargetIssueLabels is the bulk half of a label merge: every application of the source
 	// that would not collide with the survivor is rewritten in place. The row keeps its id,
 	// so the change stream is an upsert of the same entity rather than a delete-plus-add that

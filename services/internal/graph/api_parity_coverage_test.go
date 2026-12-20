@@ -47,6 +47,9 @@ var readPrefixes = []string{
 	"Get", "List", "Read", "Search", "My", "Stream", "Unread", "SubIssues", "IssuesByID",
 	"WorkspaceVersion", "Oldest", "Entitlement", "IssueProgress", "Listen", "AgentAutoApply", "AgentCreditsRemaining", "AgentMetered",
 	"Open",
+	// PreviewIssueTransfer: a dry run of transferIssues that writes nothing, served as the
+	// issueTransferPreview query.
+	"Preview",
 }
 
 // serverSideOnly names exported methods that are neither reads nor part of the public API,

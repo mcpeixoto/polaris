@@ -47,6 +47,7 @@ import { triageQueueCount } from '~/features/triage/queue';
 import { UpdateBanner } from '~/platform/UpdateBanner';
 import { CreateTeamDialog } from '~/features/team/CreateTeamDialog';
 import { CreateIssueProvider } from '~/features/issue/create-context';
+import { MoveToTeamProvider } from '~/features/issue/move-to-team-context';
 import { type IssueComposerSeed } from '~/features/issue/create-url';
 import {
   createFavoriteFolder,
@@ -1201,24 +1202,25 @@ export function AppShell({
 
   return (
     <CreateIssueProvider value={{ open: openCreate }}>
-      <div
-        className={[styles.shell, sidebar.collapsed ? styles.shellCollapsed : null]
-          .filter(Boolean)
-          .join(' ')}
-        style={shellStyle}
-      >
-        {/*
+      <MoveToTeamProvider>
+        <div
+          className={[styles.shell, sidebar.collapsed ? styles.shellCollapsed : null]
+            .filter(Boolean)
+            .join(' ')}
+          style={shellStyle}
+        >
+          {/*
           What a screen change says out loud.
 
           Named, polite and permanently mounted: a live region inserted at the moment it has
           something to announce is a live region assistive technology has not been watching.
         */}
-        <span className={styles.routeStatus} role="status" aria-live="polite">
-          {screenName}
-        </span>
+          <span className={styles.routeStatus} role="status" aria-live="polite">
+            {screenName}
+          </span>
 
-        {sidebar.collapsed ? (
-          /*
+          {sidebar.collapsed ? (
+            /*
             The way back, once the sidebar is gone.
 
             Unmounting the navigation rather than hiding it is what keeps a closed sidebar
@@ -1226,474 +1228,477 @@ export function AppShell({
             cost of that is that the control which brings it back cannot live inside it. So
             it floats over the top-left of the pane, which is where the sidebar was.
           */
-          <IconButton
-            aria-label="Show sidebar"
-            tooltip="Show sidebar"
-            keys="mod+period"
-            size="sm"
-            className={styles.showSidebar}
-            icon={<CollapseGlyph />}
-            onClick={() => sidebar.toggleCollapsed()}
-          />
-        ) : null}
+            <IconButton
+              aria-label="Show sidebar"
+              tooltip="Show sidebar"
+              keys="mod+period"
+              size="sm"
+              className={styles.showSidebar}
+              icon={<CollapseGlyph />}
+              onClick={() => sidebar.toggleCollapsed()}
+            />
+          ) : null}
 
-        {sidebar.collapsed ? null : onSettings ? (
-          <SettingsNav
-            showMemberSettings={showMemberSettings}
-            showAdminSettings={showAdminSettings}
-            workspaceName={workspace?.name ?? 'Polaris'}
-            workspaceLogoUrl={workspace?.logoUrl}
-            status={connectionIndicator}
-            collapseControl={collapseControl}
-          />
-        ) : (
-          <nav className={navStyles.sidebar} aria-label="Workspace">
-            <div className={styles.workspace}>
-              {/*
+          {sidebar.collapsed ? null : onSettings ? (
+            <SettingsNav
+              showMemberSettings={showMemberSettings}
+              showAdminSettings={showAdminSettings}
+              workspaceName={workspace?.name ?? 'Polaris'}
+              workspaceLogoUrl={workspace?.logoUrl}
+              status={connectionIndicator}
+              collapseControl={collapseControl}
+            />
+          ) : (
+            <nav className={navStyles.sidebar} aria-label="Workspace">
+              <div className={styles.workspace}>
+                {/*
                 Named for the menu rather than for one entry in it. It read "Switch workspace"
                 while the menu did nothing else; with Settings, an invitation and Log out
                 behind it, a screen reader announcing a button that switches workspaces is
                 announcing the wrong control. The `O`+`W` command keeps the old title —
                 switching really is what that chord is for.
               */}
-              <button
-                type="button"
-                className={styles.workspaceSwitch}
-                {...workspaceMenu.props}
-                aria-label="Workspace menu"
-              >
-                <WorkspaceMark name={workspace?.name ?? 'Polaris'} logoUrl={workspace?.logoUrl} />
-                <span className={styles.workspaceName}>{workspace?.name ?? 'Polaris'}</span>
-                <span className={styles.workspaceChevron}>
-                  <NavChevron open />
-                </span>
-              </button>
-              {/*
+                <button
+                  type="button"
+                  className={styles.workspaceSwitch}
+                  {...workspaceMenu.props}
+                  aria-label="Workspace menu"
+                >
+                  <WorkspaceMark name={workspace?.name ?? 'Polaris'} logoUrl={workspace?.logoUrl} />
+                  <span className={styles.workspaceName}>{workspace?.name ?? 'Polaris'}</span>
+                  <span className={styles.workspaceChevron}>
+                    <NavChevron open />
+                  </span>
+                </button>
+                {/*
                 The two things a person reaches for most, at the top of the sidebar. Both
                 run the action the key already runs — `/` and `C` — rather than a second copy
                 of it, so the tooltip's hint and the button's behaviour cannot drift apart.
               */}
-              <IconButton
-                aria-label="Search"
-                keys="/"
-                icon={<SearchGlyph />}
-                onClick={() => void navigate('/search')}
-              />
-              <IconButton
-                aria-label="Compose issue"
-                keys="c"
-                className={styles.compose}
-                icon={<ComposeGlyph />}
-                onClick={() => openCreate()}
-              />
-              <Menu
-                open={workspaceMenu.open}
-                onClose={workspaceMenu.hide}
-                trigger={workspaceMenu.ref}
-                label="Workspace menu"
-                items={workspaceItems}
-              />
-              <button
-                type="button"
-                tabIndex={-1}
-                className={styles.gotoTrigger}
-                {...labelMenu.props}
-              >
-                Open label
-              </button>
-              <Menu
-                open={labelMenu.open}
-                onClose={labelMenu.hide}
-                trigger={labelMenu.ref}
-                label="Labels"
-                filterable={gotoLabels.length > 8}
-                filterPlaceholder="Filter labels"
-                emptyLabel="No labels yet"
-                items={gotoLabels.map((item) => ({
-                  id: item.id,
-                  label:
-                    item.groupName === undefined ? item.name : `${item.groupName}: ${item.name}`,
-                  onSelect: () => navigate(labelViewPath(item.id)),
-                }))}
-              />
-              <button
-                type="button"
-                tabIndex={-1}
-                className={styles.gotoTrigger}
-                {...userMenu.props}
-              >
-                Open user
-              </button>
-              <Menu
-                open={userMenu.open}
-                onClose={userMenu.hide}
-                trigger={userMenu.ref}
-                label="People"
-                filterable={gotoUsers.length > 8}
-                filterPlaceholder="Filter people"
-                emptyLabel="No people in this workspace"
-                items={gotoUsers.map((user) => ({
-                  id: user.id,
-                  label: personName(user),
-                  onSelect: () => navigate(userViewPath(user.id)),
-                }))}
-              />
-              <button
-                type="button"
-                tabIndex={-1}
-                className={styles.gotoTrigger}
-                {...issueMenu.props}
-              >
-                Open issue
-              </button>
-              <Menu
-                open={issueMenu.open}
-                onClose={issueMenu.hide}
-                trigger={issueMenu.ref}
-                label="Issues"
-                filterable
-                filterPlaceholder="Filter issues"
-                emptyLabel="No issues yet"
-                items={gotoIssues.map((item) => ({
-                  id: item.id,
-                  label: item.label,
-                  onSelect: () => navigate(item.href),
-                }))}
-              />
-              <button
-                type="button"
-                tabIndex={-1}
-                className={styles.gotoTrigger}
-                {...projectMenu.props}
-              >
-                Open project
-              </button>
-              <Menu
-                open={projectMenu.open}
-                onClose={projectMenu.hide}
-                trigger={projectMenu.ref}
-                label="Projects"
-                filterable={gotoProjects.length > 8}
-                filterPlaceholder="Filter projects"
-                emptyLabel="No projects yet"
-                items={gotoProjects.map((project) => ({
-                  id: project.id,
-                  label: project.name,
-                  onSelect: () => navigate(`/project/${project.id}`),
-                }))}
-              />
-              <button
-                type="button"
-                tabIndex={-1}
-                className={styles.gotoTrigger}
-                {...teamMenu.props}
-              >
-                Open team
-              </button>
-              <Menu
-                open={teamMenu.open}
-                onClose={teamMenu.hide}
-                trigger={teamMenu.ref}
-                label="Teams"
-                filterable={teams.length > 8}
-                filterPlaceholder="Filter teams"
-                emptyLabel="No teams yet"
-                items={teams.map((team) => ({
-                  id: team.id,
-                  label: `${team.key} ${team.name}`,
-                  onSelect: () => navigate(`/team/${team.key}`),
-                }))}
-              />
-              <button
-                type="button"
-                tabIndex={-1}
-                className={styles.gotoTrigger}
-                {...viewMenu.props}
-              >
-                Open view
-              </button>
-              <Menu
-                open={viewMenu.open}
-                onClose={viewMenu.hide}
-                trigger={viewMenu.ref}
-                label="Views"
-                filterable={gotoViews.length > 8}
-                filterPlaceholder="Filter views"
-                emptyLabel="No views yet"
-                items={gotoViews.map((view) => ({
-                  id: view.id,
-                  label: view.name,
-                  onSelect: () => navigate(viewPath(view)),
-                }))}
-              />
-              <button
-                type="button"
-                tabIndex={-1}
-                className={styles.gotoTrigger}
-                {...documentMenu.props}
-              >
-                Open document
-              </button>
-              <Menu
-                open={documentMenu.open}
-                onClose={documentMenu.hide}
-                trigger={documentMenu.ref}
-                label="Documents"
-                filterable={gotoDocuments.length > 8}
-                filterPlaceholder="Filter documents"
-                emptyLabel="No documents yet"
-                items={gotoDocuments.map((doc: Document) => ({
-                  id: doc.id,
-                  label: doc.title === '' ? 'Untitled' : doc.title,
-                  onSelect: () => navigate(`/document/${doc.id}`),
-                }))}
-              />
-              <button
-                type="button"
-                tabIndex={-1}
-                className={styles.gotoTrigger}
-                {...favoriteMenu.props}
-              >
-                Open favourite
-              </button>
-              <Menu
-                open={favoriteMenu.open}
-                onClose={favoriteMenu.hide}
-                trigger={favoriteMenu.ref}
-                label="Favourites"
-                filterable={gotoFavorites.length > 8}
-                filterPlaceholder="Filter favourites"
-                emptyLabel="No favourites yet"
-                items={gotoFavorites.map((item) => ({
-                  id: item.id,
-                  label: item.prefix === null ? item.label : `${item.prefix} ${item.label}`,
-                  onSelect: () => navigate(item.to),
-                }))}
-              />
-              {showCustomers ? (
-                <>
-                  <button
-                    type="button"
-                    tabIndex={-1}
-                    className={styles.gotoTrigger}
-                    {...customerMenu.props}
-                  >
-                    Open customer
-                  </button>
-                  <Menu
-                    open={customerMenu.open}
-                    onClose={customerMenu.hide}
-                    trigger={customerMenu.ref}
-                    label="Customers"
-                    filterable={gotoCustomers.length > 8}
-                    filterPlaceholder="Filter customers"
-                    emptyLabel="No customers yet"
-                    items={gotoCustomers.map((customer) => ({
-                      id: customer.id,
-                      label: customer.name,
-                      onSelect: () => navigate(`/customer/${customer.id}`),
-                    }))}
-                  />
-                </>
-              ) : null}
-            </div>
+                <IconButton
+                  aria-label="Search"
+                  keys="/"
+                  icon={<SearchGlyph />}
+                  onClick={() => void navigate('/search')}
+                />
+                <IconButton
+                  aria-label="Compose issue"
+                  keys="c"
+                  className={styles.compose}
+                  icon={<ComposeGlyph />}
+                  onClick={() => openCreate()}
+                />
+                <Menu
+                  open={workspaceMenu.open}
+                  onClose={workspaceMenu.hide}
+                  trigger={workspaceMenu.ref}
+                  label="Workspace menu"
+                  items={workspaceItems}
+                />
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  className={styles.gotoTrigger}
+                  {...labelMenu.props}
+                >
+                  Open label
+                </button>
+                <Menu
+                  open={labelMenu.open}
+                  onClose={labelMenu.hide}
+                  trigger={labelMenu.ref}
+                  label="Labels"
+                  filterable={gotoLabels.length > 8}
+                  filterPlaceholder="Filter labels"
+                  emptyLabel="No labels yet"
+                  items={gotoLabels.map((item) => ({
+                    id: item.id,
+                    label:
+                      item.groupName === undefined ? item.name : `${item.groupName}: ${item.name}`,
+                    onSelect: () => navigate(labelViewPath(item.id)),
+                  }))}
+                />
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  className={styles.gotoTrigger}
+                  {...userMenu.props}
+                >
+                  Open user
+                </button>
+                <Menu
+                  open={userMenu.open}
+                  onClose={userMenu.hide}
+                  trigger={userMenu.ref}
+                  label="People"
+                  filterable={gotoUsers.length > 8}
+                  filterPlaceholder="Filter people"
+                  emptyLabel="No people in this workspace"
+                  items={gotoUsers.map((user) => ({
+                    id: user.id,
+                    label: personName(user),
+                    onSelect: () => navigate(userViewPath(user.id)),
+                  }))}
+                />
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  className={styles.gotoTrigger}
+                  {...issueMenu.props}
+                >
+                  Open issue
+                </button>
+                <Menu
+                  open={issueMenu.open}
+                  onClose={issueMenu.hide}
+                  trigger={issueMenu.ref}
+                  label="Issues"
+                  filterable
+                  filterPlaceholder="Filter issues"
+                  emptyLabel="No issues yet"
+                  items={gotoIssues.map((item) => ({
+                    id: item.id,
+                    label: item.label,
+                    onSelect: () => navigate(item.href),
+                  }))}
+                />
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  className={styles.gotoTrigger}
+                  {...projectMenu.props}
+                >
+                  Open project
+                </button>
+                <Menu
+                  open={projectMenu.open}
+                  onClose={projectMenu.hide}
+                  trigger={projectMenu.ref}
+                  label="Projects"
+                  filterable={gotoProjects.length > 8}
+                  filterPlaceholder="Filter projects"
+                  emptyLabel="No projects yet"
+                  items={gotoProjects.map((project) => ({
+                    id: project.id,
+                    label: project.name,
+                    onSelect: () => navigate(`/project/${project.id}`),
+                  }))}
+                />
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  className={styles.gotoTrigger}
+                  {...teamMenu.props}
+                >
+                  Open team
+                </button>
+                <Menu
+                  open={teamMenu.open}
+                  onClose={teamMenu.hide}
+                  trigger={teamMenu.ref}
+                  label="Teams"
+                  filterable={teams.length > 8}
+                  filterPlaceholder="Filter teams"
+                  emptyLabel="No teams yet"
+                  items={teams.map((team) => ({
+                    id: team.id,
+                    label: `${team.key} ${team.name}`,
+                    onSelect: () => navigate(`/team/${team.key}`),
+                  }))}
+                />
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  className={styles.gotoTrigger}
+                  {...viewMenu.props}
+                >
+                  Open view
+                </button>
+                <Menu
+                  open={viewMenu.open}
+                  onClose={viewMenu.hide}
+                  trigger={viewMenu.ref}
+                  label="Views"
+                  filterable={gotoViews.length > 8}
+                  filterPlaceholder="Filter views"
+                  emptyLabel="No views yet"
+                  items={gotoViews.map((view) => ({
+                    id: view.id,
+                    label: view.name,
+                    onSelect: () => navigate(viewPath(view)),
+                  }))}
+                />
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  className={styles.gotoTrigger}
+                  {...documentMenu.props}
+                >
+                  Open document
+                </button>
+                <Menu
+                  open={documentMenu.open}
+                  onClose={documentMenu.hide}
+                  trigger={documentMenu.ref}
+                  label="Documents"
+                  filterable={gotoDocuments.length > 8}
+                  filterPlaceholder="Filter documents"
+                  emptyLabel="No documents yet"
+                  items={gotoDocuments.map((doc: Document) => ({
+                    id: doc.id,
+                    label: doc.title === '' ? 'Untitled' : doc.title,
+                    onSelect: () => navigate(`/document/${doc.id}`),
+                  }))}
+                />
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  className={styles.gotoTrigger}
+                  {...favoriteMenu.props}
+                >
+                  Open favourite
+                </button>
+                <Menu
+                  open={favoriteMenu.open}
+                  onClose={favoriteMenu.hide}
+                  trigger={favoriteMenu.ref}
+                  label="Favourites"
+                  filterable={gotoFavorites.length > 8}
+                  filterPlaceholder="Filter favourites"
+                  emptyLabel="No favourites yet"
+                  items={gotoFavorites.map((item) => ({
+                    id: item.id,
+                    label: item.prefix === null ? item.label : `${item.prefix} ${item.label}`,
+                    onSelect: () => navigate(item.to),
+                  }))}
+                />
+                {showCustomers ? (
+                  <>
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      className={styles.gotoTrigger}
+                      {...customerMenu.props}
+                    >
+                      Open customer
+                    </button>
+                    <Menu
+                      open={customerMenu.open}
+                      onClose={customerMenu.hide}
+                      trigger={customerMenu.ref}
+                      label="Customers"
+                      filterable={gotoCustomers.length > 8}
+                      filterPlaceholder="Filter customers"
+                      emptyLabel="No customers yet"
+                      items={gotoCustomers.map((customer) => ({
+                        id: customer.id,
+                        label: customer.name,
+                        onSelect: () => navigate(`/customer/${customer.id}`),
+                      }))}
+                    />
+                  </>
+                ) : null}
+              </div>
 
-            {/*
+              {/*
               The two rows that are somebody's, above every section: what is waiting for
               them and what is theirs. Search is no longer a row — the button in the top
               corner and `/` are how it is reached — and the rest of the workspace-wide
               screens sit under a heading that can be closed.
             */}
-            <div className={navStyles.section}>
-              <NavLink to="/inbox" className={navClass}>
-                <NavGlyph name="inbox" />
-                <span className={navStyles.navLabel}>Inbox</span>
-                <NavCount value={inboxUnread} label="unread" />
-              </NavLink>
-              <NavLink to="/my-issues" className={navClass}>
-                <NavGlyph name="issues" />
-                <span className={navStyles.navLabel}>My issues</span>
-              </NavLink>
-            </div>
+              <div className={navStyles.section}>
+                <NavLink to="/inbox" className={navClass}>
+                  <NavGlyph name="inbox" />
+                  <span className={navStyles.navLabel}>Inbox</span>
+                  <NavCount value={inboxUnread} label="unread" />
+                </NavLink>
+                <NavLink to="/my-issues" className={navClass}>
+                  <NavGlyph name="issues" />
+                  <span className={navStyles.navLabel}>My issues</span>
+                </NavLink>
+              </div>
 
-            <NavSection
-              id="workspace"
-              title="Workspace"
-              open={sidebar.isOpen('workspace', true)}
-              onToggle={() => sidebar.toggleSection('workspace', true)}
-            >
-              <NavLink to="/projects" className={() => navClass({ isActive: onProjects })}>
-                <NavGlyph name="project" />
-                <span className={navStyles.navLabel}>Projects</span>
-              </NavLink>
-              {showInitiatives && (
-                <NavLink to="/initiatives" className={() => navClass({ isActive: onInitiatives })}>
-                  <NavGlyph name="initiative" />
-                  <span className={navStyles.navLabel}>Initiatives</span>
+              <NavSection
+                id="workspace"
+                title="Workspace"
+                open={sidebar.isOpen('workspace', true)}
+                onToggle={() => sidebar.toggleSection('workspace', true)}
+              >
+                <NavLink to="/projects" className={() => navClass({ isActive: onProjects })}>
+                  <NavGlyph name="project" />
+                  <span className={navStyles.navLabel}>Projects</span>
                 </NavLink>
-              )}
-              <NavLink to={cyclesPath} className={() => navClass({ isActive: onCycles })}>
-                <NavGlyph name="cycle" />
-                <span className={navStyles.navLabel}>Cycles</span>
-              </NavLink>
-              <NavLink to="/documents" className={() => navClass({ isActive: onDocuments })}>
-                <NavGlyph name="document" />
-                <span className={navStyles.navLabel}>Documents</span>
-              </NavLink>
-              {showCustomers && (
-                <NavLink to="/customers" className={() => navClass({ isActive: onCustomers })}>
-                  <NavGlyph name="customer" />
-                  <span className={navStyles.navLabel}>Customers</span>
+                {showInitiatives && (
+                  <NavLink
+                    to="/initiatives"
+                    className={() => navClass({ isActive: onInitiatives })}
+                  >
+                    <NavGlyph name="initiative" />
+                    <span className={navStyles.navLabel}>Initiatives</span>
+                  </NavLink>
+                )}
+                <NavLink to={cyclesPath} className={() => navClass({ isActive: onCycles })}>
+                  <NavGlyph name="cycle" />
+                  <span className={navStyles.navLabel}>Cycles</span>
                 </NavLink>
-              )}
-              {showDashboards && (
-                <NavLink to="/dashboards" className={() => navClass({ isActive: onDashboards })}>
-                  <NavGlyph name="dashboard" />
-                  <span className={navStyles.navLabel}>Dashboards</span>
+                <NavLink to="/documents" className={() => navClass({ isActive: onDocuments })}>
+                  <NavGlyph name="document" />
+                  <span className={navStyles.navLabel}>Documents</span>
                 </NavLink>
-              )}
-              {showPulse && (
-                <NavLink to="/pulse" className={() => navClass({ isActive: onPulse })}>
-                  <NavGlyph name="pulse" />
-                  <span className={navStyles.navLabel}>Pulse</span>
+                {showCustomers && (
+                  <NavLink to="/customers" className={() => navClass({ isActive: onCustomers })}>
+                    <NavGlyph name="customer" />
+                    <span className={navStyles.navLabel}>Customers</span>
+                  </NavLink>
+                )}
+                {showDashboards && (
+                  <NavLink to="/dashboards" className={() => navClass({ isActive: onDashboards })}>
+                    <NavGlyph name="dashboard" />
+                    <span className={navStyles.navLabel}>Dashboards</span>
+                  </NavLink>
+                )}
+                {showPulse && (
+                  <NavLink to="/pulse" className={() => navClass({ isActive: onPulse })}>
+                    <NavGlyph name="pulse" />
+                    <span className={navStyles.navLabel}>Pulse</span>
+                  </NavLink>
+                )}
+                <NavLink to="/drafts" className={navClass}>
+                  <NavGlyph name="drafts" />
+                  <span className={navStyles.navLabel}>Drafts</span>
                 </NavLink>
-              )}
-              <NavLink to="/drafts" className={navClass}>
-                <NavGlyph name="drafts" />
-                <span className={navStyles.navLabel}>Drafts</span>
-              </NavLink>
-            </NavSection>
+              </NavSection>
 
-            {viewerId !== null && (
-              <FavoritesSection userId={viewerId} sidebar={sidebar} rowMenu={rowMenu} />
-            )}
+              {viewerId !== null && (
+                <FavoritesSection userId={viewerId} sidebar={sidebar} rowMenu={rowMenu} />
+              )}
 
-            <NavSection
-              id="teams"
-              title="Your teams"
-              open={sidebar.isOpen('teams', true)}
-              onToggle={() => sidebar.toggleSection('teams', true)}
-            >
-              {/*
+              <NavSection
+                id="teams"
+                title="Your teams"
+                open={sidebar.isOpen('teams', true)}
+                onToggle={() => sidebar.toggleSection('teams', true)}
+              >
+                {/*
                 A workspace with no teams in it is two different situations, and a sidebar
                 that draws nothing cannot tell them apart. Until the first snapshot lands
                 this list is empty because it has not arrived, not because it is empty —
                 which in a local-first client is the ordinary case on a cold boot, and
                 exactly the case `EmptyState` warns against painting as "nothing here".
               */}
-              {teamTree.roots.length === 0 && syncStatus.phase !== 'ready' ? (
-                <SkeletonRows count={3} height="var(--control-height-md)" />
-              ) : (
-                teamTree.roots.map((team) => (
-                  <TeamNavItems
-                    key={team.id}
-                    team={team}
-                    depth={0}
-                    childrenByParent={teamTree.childrenByParent}
-                    sidebar={sidebar}
-                    rowMenu={rowMenu}
-                  />
-                ))
-              )}
-            </NavSection>
-
-            {views.length > 0 && (
-              <NavSection
-                id="views"
-                title="Views"
-                open={sidebar.isOpen('views', true)}
-                onToggle={() => sidebar.toggleSection('views', true)}
-              >
-                {views.map((view) => (
-                  <NavLink
-                    key={view.id}
-                    to={viewPath(view)}
-                    className={navClass}
-                    {...rowMenu.on({
-                      kind: 'view',
-                      id: view.id,
-                      name: view.name,
-                      to: viewPath(view),
-                    })}
-                  >
-                    <NavGlyph name="view" />
-                    <span className={navStyles.navLabel}>{view.name}</span>
-                  </NavLink>
-                ))}
+                {teamTree.roots.length === 0 && syncStatus.phase !== 'ready' ? (
+                  <SkeletonRows count={3} height="var(--control-height-md)" />
+                ) : (
+                  teamTree.roots.map((team) => (
+                    <TeamNavItems
+                      key={team.id}
+                      team={team}
+                      depth={0}
+                      childrenByParent={teamTree.childrenByParent}
+                      sidebar={sidebar}
+                      rowMenu={rowMenu}
+                    />
+                  ))
+                )}
               </NavSection>
-            )}
 
-            {/*
+              {views.length > 0 && (
+                <NavSection
+                  id="views"
+                  title="Views"
+                  open={sidebar.isOpen('views', true)}
+                  onToggle={() => sidebar.toggleSection('views', true)}
+                >
+                  {views.map((view) => (
+                    <NavLink
+                      key={view.id}
+                      to={viewPath(view)}
+                      className={navClass}
+                      {...rowMenu.on({
+                        kind: 'view',
+                        id: view.id,
+                        name: view.name,
+                        to: viewPath(view),
+                      })}
+                    >
+                      <NavGlyph name="view" />
+                      <span className={navStyles.navLabel}>{view.name}</span>
+                    </NavLink>
+                  ))}
+                </NavSection>
+              )}
+
+              {/*
               The things a workspace is set up by doing once, offered until they are put
               away. Rows here are actions, not settings pages: the workspace sidebar keeps
               no `/settings` link on principle (AppShell.test.tsx holds it to that), so the
               invitation and the integrations stay behind the workspace menu and Settings,
               and what is offered is what can be done from here.
             */}
-            <NavSection
-              id="try"
-              title="Try"
-              open={sidebar.isOpen('try', true)}
-              onToggle={() => sidebar.toggleSection('try', true)}
-            >
-              {mayCreate && renderCreateProject !== undefined ? (
+              <NavSection
+                id="try"
+                title="Try"
+                open={sidebar.isOpen('try', true)}
+                onToggle={() => sidebar.toggleSection('try', true)}
+              >
+                {mayCreate && renderCreateProject !== undefined ? (
+                  <button
+                    type="button"
+                    className={navClass({ isActive: false })}
+                    onClick={() => setCreateProjectOpen(true)}
+                  >
+                    <NavGlyph name="project" />
+                    <span className={navStyles.navLabel}>Start a project</span>
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   className={navClass({ isActive: false })}
-                  onClick={() => setCreateProjectOpen(true)}
+                  onClick={() => setHelpOpen(true)}
                 >
-                  <NavGlyph name="project" />
-                  <span className={navStyles.navLabel}>Start a project</span>
+                  <NavGlyph name="key" />
+                  <span className={navStyles.navLabel}>Keyboard shortcuts</span>
                 </button>
-              ) : null}
-              <button
-                type="button"
-                className={navClass({ isActive: false })}
-                onClick={() => setHelpOpen(true)}
-              >
-                <NavGlyph name="key" />
-                <span className={navStyles.navLabel}>Keyboard shortcuts</span>
-              </button>
-            </NavSection>
+              </NavSection>
 
-            {/*
+              {/*
               The foot of the column: the desktop apps, help, which plan this is, and the
               way to put the sidebar away. The plan is drawn only when the replica can name
               it — a pill reading "unknown plan" would be a question, not an answer. For
               admins it opens Billing; see PlanPill for why that is a button and not a link.
             */}
-            <div className={styles.footer}>
-              <DownloadApps />
-              <IconButton
-                aria-label="Help"
-                tooltip="Keyboard shortcuts"
-                keys="?"
-                className={styles.help}
-                icon={<HelpGlyph />}
-                onClick={() => setHelpOpen(true)}
-              />
-              {planName === null ? null : (
-                <PlanPill
-                  name={planName}
-                  canManage={showAdminSettings}
-                  onManage={() => navigate('/settings/billing')}
+              <div className={styles.footer}>
+                <DownloadApps />
+                <IconButton
+                  aria-label="Help"
+                  tooltip="Keyboard shortcuts"
+                  keys="?"
+                  className={styles.help}
+                  icon={<HelpGlyph />}
+                  onClick={() => setHelpOpen(true)}
                 />
-              )}
-              {/*
+                {planName === null ? null : (
+                  <PlanPill
+                    name={planName}
+                    canManage={showAdminSettings}
+                    onManage={() => navigate('/settings/billing')}
+                  />
+                )}
+                {/*
                 The sync badge lives down here rather than beside the workspace name, where
                 "Reconnecting" left a 232px column with room for one letter of the name. The
                 foot has the room, and a badge that appears on its own initiative is better
                 placed where it does not push the one control the eye returns to.
               */}
-              {connectionIndicator}
-              <span className={navStyles.spacer} />
-              {collapseControl}
-            </div>
-          </nav>
-        )}
+                {connectionIndicator}
+                <span className={navStyles.spacer} />
+                {collapseControl}
+              </div>
+            </nav>
+          )}
 
-        {sidebar.collapsed ? null : (
-          /*
+          {sidebar.collapsed ? null : (
+            /*
             The edge between the two panes, made draggable.
 
             A `separator` rather than a slider: it divides two regions and its value is the
@@ -1705,57 +1710,57 @@ export function AppShell({
             own, so the columns stay `var(--sidebar-width) 1fr` and the transition below has
             two values to move between rather than four.
           */
-          <div
-            role="separator"
-            aria-orientation="vertical"
-            aria-label="Resize sidebar"
-            aria-valuenow={sidebarWidth}
-            aria-valuemin={MIN_SIDEBAR_WIDTH}
-            aria-valuemax={MAX_SIDEBAR_WIDTH}
-            tabIndex={0}
-            className={styles.resizeHandle}
-            onPointerDown={startResize}
-            onKeyDown={
-              /* keymap-lint-allow: the arrow keys a separator widget owns natively */ resizeByKey
-            }
-          />
-        )}
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Resize sidebar"
+              aria-valuenow={sidebarWidth}
+              aria-valuemin={MIN_SIDEBAR_WIDTH}
+              aria-valuemax={MAX_SIDEBAR_WIDTH}
+              tabIndex={0}
+              className={styles.resizeHandle}
+              onPointerDown={startResize}
+              onKeyDown={
+                /* keymap-lint-allow: the arrow keys a separator widget owns natively */ resizeByKey
+              }
+            />
+          )}
 
-        <main className={styles.main}>
+          <main className={styles.main}>
+            {/*
+             * Keyed on the pathname so that every route change is a mount, and a mount is what
+             * a CSS entrance needs. Most navigations already replaced this subtree — different
+             * routes render different components — so the key changes little except for the
+             * navigations that stay within one screen and swap its subject, `/issue/A` to
+             * `/issue/B` being the obvious one. Those are the ones that most needed it: the
+             * page used to change its entire contents with nothing to say that it had.
+             *
+             * The pathname, deliberately, and not the whole location. The query string carries
+             * the filters and the display options, and remounting the list every time somebody
+             * narrows it would throw away the virtualiser's measurements and the scroll
+             * position on each keystroke — a route transition for something that is not a route
+             * change.
+             */}
+            <div key={pathname} ref={viewRef} tabIndex={-1} className={styles.view}>
+              {children}
+            </div>
+          </main>
+
+          {/* Renders nothing until the desktop shell says a build has finished downloading. */}
+          <UpdateBanner />
+          {/* The sidebar's right-click menu, mounted once for every row in the column. */}
+          {rowMenu.node}
+          <CommandMenuPeekEnabled>
+            <CommandMenu
+              open={commandOpen}
+              onClose={() => setCommandOpen(false)}
+              initialQuery={commandSeed}
+            />
+          </CommandMenuPeekEnabled>
+          <HelpOverlay open={helpOpen} onClose={() => setHelpOpen(false)} />
+          {/* Mounted whether or not it is open, and told which, so it can animate out. */}
+          <AgentPanel open={agentOpen} onClose={closeAgent} />
           {/*
-           * Keyed on the pathname so that every route change is a mount, and a mount is what
-           * a CSS entrance needs. Most navigations already replaced this subtree — different
-           * routes render different components — so the key changes little except for the
-           * navigations that stay within one screen and swap its subject, `/issue/A` to
-           * `/issue/B` being the obvious one. Those are the ones that most needed it: the
-           * page used to change its entire contents with nothing to say that it had.
-           *
-           * The pathname, deliberately, and not the whole location. The query string carries
-           * the filters and the display options, and remounting the list every time somebody
-           * narrows it would throw away the virtualiser's measurements and the scroll
-           * position on each keystroke — a route transition for something that is not a route
-           * change.
-           */}
-          <div key={pathname} ref={viewRef} tabIndex={-1} className={styles.view}>
-            {children}
-          </div>
-        </main>
-
-        {/* Renders nothing until the desktop shell says a build has finished downloading. */}
-        <UpdateBanner />
-        {/* The sidebar's right-click menu, mounted once for every row in the column. */}
-        {rowMenu.node}
-        <CommandMenuPeekEnabled>
-          <CommandMenu
-            open={commandOpen}
-            onClose={() => setCommandOpen(false)}
-            initialQuery={commandSeed}
-          />
-        </CommandMenuPeekEnabled>
-        <HelpOverlay open={helpOpen} onClose={() => setHelpOpen(false)} />
-        {/* Mounted whether or not it is open, and told which, so it can animate out. */}
-        <AgentPanel open={agentOpen} onClose={closeAgent} />
-        {/*
           Mounted whether or not it is open, and told which it is, the way `Peek` is mounted
           by the list. A dialog cannot animate its own removal from a tree it has already
           left, and unmounting on `createOpen` is what left the product's most-used modal
@@ -1764,57 +1769,58 @@ export function AppShell({
           Still keyed by the sitting: asking for a new issue while one is on screen replaces
           the dialog rather than leaving the filed issue's title sitting in the field.
         */}
-        <Fragment key={sitting}>
-          {renderCreateIssue?.({
-            open: createOpen,
-            onClose: () => closeCreate(sitting),
-            seed: createSeed,
-            onFiling: (filing: boolean) => {
-              composerFiling.current = filing;
-            },
-            onCreated: (issueId: UUID) => onComposerCreated.current?.(issueId),
-          })}
-        </Fragment>
-        {/*
+          <Fragment key={sitting}>
+            {renderCreateIssue?.({
+              open: createOpen,
+              onClose: () => closeCreate(sitting),
+              seed: createSeed,
+              onFiling: (filing: boolean) => {
+                composerFiling.current = filing;
+              },
+              onCreated: (issueId: UUID) => onComposerCreated.current?.(issueId),
+            })}
+          </Fragment>
+          {/*
           The same treatment, for the same reason: a dialog switched out of the tree cannot
           animate its own exit, and one that only exists while it is open pushes and pops the
           `modal` key context as a side effect of mounting. Told `open` instead, each of these
           fades out like the composer, and each seals the keyboard only while it is on screen.
         */}
-        {renderCreateProject?.({
-          open: createProjectOpen,
-          onClose: () => setCreateProjectOpen(false),
-        })}
-        {renderCreateInitiative?.({
-          open: createInitiativeOpen,
-          onClose: () => setCreateInitiativeOpen(false),
-        })}
-        {renderCreateCustomer?.({
-          open: createCustomerOpen,
-          onClose: () => setCreateCustomerOpen(false),
-        })}
-        {renderCreateCustomerRequest?.({
-          open: createCustomerRequestOpen,
-          onClose: () => setCreateCustomerRequestOpen(false),
-        })}
-        {renderCreateDashboard?.({
-          open: createDashboardOpen,
-          onClose: () => setCreateDashboardOpen(false),
-        })}
-        {renderCreateDocument?.({
-          open: createDocumentOpen,
-          onClose: () => setCreateDocumentOpen(false),
-        })}
-        {/* Mounted only while it is open, the way the settings page mounts it: this dialog
+          {renderCreateProject?.({
+            open: createProjectOpen,
+            onClose: () => setCreateProjectOpen(false),
+          })}
+          {renderCreateInitiative?.({
+            open: createInitiativeOpen,
+            onClose: () => setCreateInitiativeOpen(false),
+          })}
+          {renderCreateCustomer?.({
+            open: createCustomerOpen,
+            onClose: () => setCreateCustomerOpen(false),
+          })}
+          {renderCreateCustomerRequest?.({
+            open: createCustomerRequestOpen,
+            onClose: () => setCreateCustomerRequestOpen(false),
+          })}
+          {renderCreateDashboard?.({
+            open: createDashboardOpen,
+            onClose: () => setCreateDashboardOpen(false),
+          })}
+          {renderCreateDocument?.({
+            open: createDocumentOpen,
+            onClose: () => setCreateDocumentOpen(false),
+          })}
+          {/* Mounted only while it is open, the way the settings page mounts it: this dialog
             awaits a real round trip rather than a stand-in row (see `features/team/create.ts`),
             so there is no optimistic close to animate out of. */}
-        {createTeamOpen ? (
-          <CreateTeamDialog
-            onClose={() => setCreateTeamOpen(false)}
-            onCreated={(team) => void navigate(`/team/${team.key}/settings`)}
-          />
-        ) : null}
-      </div>
+          {createTeamOpen ? (
+            <CreateTeamDialog
+              onClose={() => setCreateTeamOpen(false)}
+              onCreated={(team) => void navigate(`/team/${team.key}/settings`)}
+            />
+          ) : null}
+        </div>
+      </MoveToTeamProvider>
       <ConnectionLostOverlay />
     </CreateIssueProvider>
   );
